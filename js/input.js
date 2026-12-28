@@ -1,0 +1,147 @@
+// input.js - Unified Keyboard + Multi-Touch + Gamepad input controller
+// Follows PRISM Universal Low-End & Multi-Input Law
+
+export class InputManager {
+  constructor() {
+    this.keys = new Set();
+    this.touch = { throttle: 0, brake: 0, left: 0, right: 0, handbrake: false };
+    this._prevPadPause = false;
+    this._prevPadCam = false;
+    this._prevPadReset = false;
+
+    this.onAction = null; // callback('pause' | 'reset' | 'restart' | 'camera' | 'mute' | 'start')
+    this._onKeyDown = (e) => this._handleKeyDown(e);
+    this._onKeyUp = (e) => this._handleKeyUp(e);
+    this._onBlur = () => this.clear();
+    this._onVis = () => {
+      if (document.hidden) this.clear();
+    };
+
+    window.addEventListener('keydown', this._onKeyDown, { passive: false });
+    window.addEventListener('keyup', this._onKeyUp);
+    window.addEventListener('blur', this._onBlur);
+    document.addEventListener('visibilitychange', this._onVis);
+  }
+
+  clear() {
+    this.keys.clear();
+    this.touch.throttle = 0;
+    this.touch.brake = 0;
+    this.touch.left = 0;
+    this.touch.right = 0;
+    this.touch.handbrake = false;
+  }
+
+  _handleKeyDown(e) {
+    const code = e.code;
+    if (
+      code === 'ArrowUp' ||
+      code === 'ArrowDown' ||
+      code === 'ArrowLeft' ||
+      code === 'ArrowRight' ||
+      code === 'Space'
+    ) {
+      e.preventDefault();
+    }
+    const repeat = e.repeat;
+    this.keys.add(code);
+
+    if (!repeat && this.onAction) {
+      if (code === 'Escape') this.onAction('pause');
+      else if (code === 'KeyR') this.onAction('reset');
+      else if (code === 'Enter') this.onAction('enter');
+      else if (code === 'KeyC') this.onAction('camera');
+      else if (code === 'KeyM') this.onAction('mute');
+    }
+  }
+
+  _handleKeyUp(e) {
+    this.keys.delete(e.code);
+  }
+
+  bindTouchButton(el, prop, isBool = false) {
+    if (!el) return;
+    const activeIds = new Set();
+    const update = () => {
+      const on = activeIds.size > 0;
+      el.classList.toggle('active', on);
+      if (isBool) this.touch[prop] = on;
+      else this.touch[prop] = on ? 1 : 0;
+    };
+    const down = (e) => {
+      e.preventDefault();
+      activeIds.add(e.pointerId);
+      el.setPointerCapture?.(e.pointerId);
+      update();
+    };
+    const up = (e) => {
+      activeIds.delete(e.pointerId);
+      update();
+    };
+    el.addEventListener('pointerdown', down);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+    el.addEventListener('lostpointercapture', up);
+  }
+
+  poll() {
+    let throttle = this.keys.has('KeyW') || this.keys.has('ArrowUp') ? 1 : 0;
+    let brake = this.keys.has('KeyS') || this.keys.has('ArrowDown') ? 1 : 0;
+    let steer =
+      (this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0) -
+      (this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? 1 : 0);
+    let handbrake = this.keys.has('Space');
+
+    // Merge multi-touch
+    if (this.touch.throttle) throttle = 1;
+    if (this.touch.brake) brake = 1;
+    const tSteer = this.touch.right - this.touch.left;
+    if (tSteer !== 0) steer = tSteer;
+    if (this.touch.handbrake) handbrake = true;
+
+    // Merge Gamepad (non-intrusive when idle)
+    const pads = navigator.getGamepads?.();
+    if (pads) {
+      for (const pad of pads) {
+        if (!pad) continue;
+        const ax = pad.axes?.[0] ?? 0;
+        const dz = 0.16;
+        if (Math.abs(ax) > dz) {
+          const scaled = ((Math.abs(ax) - dz) / (1 - dz)) * Math.sign(ax);
+          if (Math.abs(scaled) > Math.abs(steer)) steer = scaled;
+        }
+        if (pad.buttons?.[14]?.pressed) steer = -1;
+        if (pad.buttons?.[15]?.pressed) steer = 1;
+        const r2 = pad.buttons?.[7]?.value ?? 0;
+        const aBtn = pad.buttons?.[0]?.pressed ? 1 : 0;
+        const l2 = pad.buttons?.[6]?.value ?? 0;
+        const bBtn = pad.buttons?.[1]?.pressed ? 1 : 0;
+        throttle = Math.max(throttle, r2, aBtn);
+        brake = Math.max(brake, l2, bBtn);
+        if (pad.buttons?.[2]?.pressed || pad.buttons?.[5]?.pressed) handbrake = true;
+
+        const pNow = Boolean(pad.buttons?.[9]?.pressed);
+        if (pNow && !this._prevPadPause && this.onAction) this.onAction('pause');
+        this._prevPadPause = pNow;
+
+        const cNow = Boolean(pad.buttons?.[3]?.pressed);
+        if (cNow && !this._prevPadCam && this.onAction) this.onAction('camera');
+        this._prevPadCam = cNow;
+
+        const rNow = Boolean(pad.buttons?.[8]?.pressed);
+        if (rNow && !this._prevPadReset && this.onAction) this.onAction('reset');
+        this._prevPadReset = rNow;
+        break;
+      }
+    }
+
+    return { throttle, brake, steer, handbrake };
+  }
+
+  dispose() {
+    window.removeEventListener('keydown', this._onKeyDown);
+    window.removeEventListener('keyup', this._onKeyUp);
+    window.removeEventListener('blur', this._onBlur);
+    document.removeEventListener('visibilitychange', this._onVis);
+  }
+}

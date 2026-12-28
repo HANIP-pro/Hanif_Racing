@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=overlays-content">
+  <meta name="theme-color" content="#2d7fd9">
+  <meta name="description" content="Sirkuit 3 Tingkat — Game balap 3D web port dari Python Ursina dengan grafis Three.js WebGL yang diupgrade.">
+  <title>Sirkuit 3 Tingkat — Turbo Web Racing</title>
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+  <link rel="stylesheet" href="./css/style.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <main class="game-shell" aria-label="Arena balap Sirkuit 3 Tingkat">
+    <!-- Separate canvases per PRISM rule (WebGL + Canvas 2D fallback) -->
+    <canvas id="game-canvas" class="viewport-canvas" aria-label="Tampilan balapan 3D"></canvas>
+    <canvas id="fallback-canvas" class="viewport-canvas fallback-canvas" aria-label="Tampilan balapan 2D"></canvas>
+
+    <!-- HUD (shown during countdown / racing / finish) -->
+    <section id="hud" class="hud hidden" aria-label="Informasi balapan">
+      <!-- Top Left: Lap, Checkpoint, Position -->
+      <div class="hud-col hud-top-left">
+        <div class="glass-card stat-group">
+          <div class="stat-label">POSISI</div>
+          <div id="hud-pos" class="stat-hero accent">1/3</div>
+        </div>
+        <div class="glass-card stat-group compact">
+          <div class="row-between">
+            <span class="stat-label">LAP</span>
+            <strong id="hud-lap" class="stat-val">1 / 3</strong>
+          </div>
+          <div class="row-between">
+            <span class="stat-label">CP</span>
+            <strong id="hud-cp" class="stat-val-sm">0 / 12</strong>
+          </div>
+        </div>
+      </div>
+
+      <!-- Top Center: Timer -->
+      <div class="hud-col hud-top-center">
+        <div class="glass-card timer-card">
+          <div id="hud-time" class="timer-main">0:00.000</div>
+          <div class="timer-sub">BEST <span id="hud-best">--:--.---</span></div>
+        </div>
+      </div>
+
+      <!-- Top Right: Tier Indicator + Quick Actions + Standings -->
+      <div class="hud-col hud-top-right">
+        <div class="glass-card tier-card">
+          <div class="tier-pills" aria-label="Tingkat sirkuit">
+            <span class="tier-pill active" data-tier="1">L1</span>
+            <span class="tier-pill" data-tier="2">L2</span>
+            <span class="tier-pill" data-tier="3">L3</span>
+          </div>
+          <div id="hud-alt" class="alt-readout">0 m</div>
+        </div>
+
+        <div class="glass-card standings-card" aria-label="Papan peringkat">
+          <div id="hud-standings" class="standings-list"></div>
+        </div>
+
+        <div class="hud-actions">
+          <button id="btn-cam-hud" type="button" class="pill-btn" aria-label="Ganti kamera">CHASE</button>
+          <button id="btn-mute-hud" type="button" class="pill-btn" aria-label="Nyalakan atau matikan audio">AUDIO ON</button>
+          <button id="btn-reset-hud" type="button" class="pill-btn" aria-label="Reset mobil ke checkpoint">RESET</button>
+          <button id="btn-pause-hud" type="button" class="pill-btn" aria-label="Jeda balapan">PAUSE</button>
+        </div>
+      </div>
+
+      <!-- Center Notifications & Badges -->
+      <div class="hud-center-banner" aria-live="polite">
+        <div id="wrong-way-badge" class="alert-badge wrong">ARAH SALAH!</div>
+        <div id="center-msg" class="center-msg"></div>
+        <div id="center-sub" class="center-sub"></div>
+        <div id="drift-badge" class="alert-badge drift">DRIFT</div>
+      </div>
+
+      <!-- Bottom Left: Minimap + Controls Hint -->
+      <div class="hud-col hud-bottom-left">
+        <div class="glass-card minimap-card">
+          <canvas id="minimap-canvas" width="156" height="156" aria-label="Minimap sirkuit 3 tingkat"></canvas>
+          <div class="minimap-legend">
+            <span><i class="dot l1"></i>L1</span>
+            <span><i class="dot l2"></i>L2</span>
+            <span><i class="dot l3"></i>L3</span>
+          </div>
+        </div>
+        <div class="controls-hint">
+          <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Kemudi · <kbd>SPACE</kbd> Drift · <kbd>R</kbd> Reset · <kbd>C</kbd> Kamera · <kbd>ESC</kbd> Pause
+        </div>
+      </div>
+
+      <!-- Bottom Right: Upgraded SVG Arc Speedometer -->
+      <div class="hud-col hud-bottom-right">
+        <div class="glass-card speedo-card">
+          <svg class="speedo-svg" viewBox="0 0 180 112" aria-hidden="true">
+            <path class="speedo-track" d="M 20 96 A 70 70 0 1 1 160 96" fill="none" stroke-width="12" stroke-linecap="round"></path>
+            <path id="hud-speed-arc" class="speedo-arc" d="M 20 96 A 70 70 0 1 1 160 96" fill="none" stroke-width="12" stroke-linecap="round" stroke-dasharray="220" stroke-dashoffset="220"></path>
+          </svg>
+          <div class="speedo-readout">
+            <span id="hud-speed" class="speed-num">0</span>
+            <span class="speed-unit">KM/H</span>
+          </div>
+          <div class="speed-bar-bg">
+            <div id="hud-speed-bar" class="speed-bar-fill"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Isolated Fullscreen Button (outside touch container per PRISM) -->
+    <button id="btn-fullscreen" type="button" class="fullscreen-btn" aria-label="Layar penuh" title="Layar penuh">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+        <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 1-2 2h-3"></path>
+      </svg>
+    </button>
+
+    <!-- Touch Controls (auto-shown on coarse pointer / narrow screens) -->
+    <div id="touch-controls" class="touch-controls hidden" aria-label="Kontrol sentuh">
+      <div class="tc-group tc-left-group">
+        <button id="tc-left" type="button" class="tc-btn" aria-label="Belok kiri">◀</button>
+        <button id="tc-right" type="button" class="tc-btn" aria-label="Belok kanan">▶</button>
+      </div>
+      <div class="tc-group tc-right-group">
+        <button id="tc-drift" type="button" class="tc-btn tc-drift" aria-label="Drift">DRIFT</button>
+        <button id="tc-brake" type="button" class="tc-btn tc-brake" aria-label="Rem">REM</button>
+        <button id="tc-gas" type="button" class="tc-btn tc-gas" aria-label="Gas">GAS</button>
+      </div>
+    </div>
+
+    <!-- Live Title Overlay -->
+    <section id="title-overlay" class="modal-overlay" aria-label="Menu utama">
+      <div class="title-card">
+        <div class="title-top-row">
+          <span class="badge-tag">WEB PORT · 3-TIER CIRCUIT</span>
+          <span id="render-mode-badge" class="badge-sub">3D WebGL</span>
+        </div>
+        <h1 class="game-title">Sirkuit 3 Tingkat</h1>
+        <p class="game-subtitle">
+          Port lengkap dari Python Ursina dengan grafis Three.js baru: aspal PBR, sky dome dinamis, mobil GT detail, drift smoke, skidmarks, &amp; audio engine.
+        </p>
+
+        <div class="racer-strip" aria-label="Pembalap">
+          <span class="racer-chip"><i style="background:#facd28"></i>KAMU</span>
+          <span class="racer-chip"><i style="background:#ff4d1a"></i>VIPER</span>
+          <span class="racer-chip"><i style="background:#14b2f0"></i>NAVI</span>
+        </div>
+
+        <div class="quality-row" role="group" aria-label="Kualitas grafis">
+          <span class="q-label">Grafis</span>
+          <button type="button" class="q-btn" data-quality="low">Low</button>
+          <button type="button" class="q-btn active" data-quality="auto">Auto</button>
+          <button type="button" class="q-btn" data-quality="high">High</button>
+        </div>
+
+        <button id="btn-play" type="button" class="btn-primary">MULAI BALAPAN</button>
+
+        <div class="title-keys">
+          <span><kbd>W/S</kbd> Gas / Rem</span>
+          <span><kbd>A/D</kbd> Belok</span>
+          <span><kbd>SPACE</kbd> Drift</span>
+          <span><kbd>R</kbd> Reset</span>
+          <span><kbd>C</kbd> Kamera</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pause Overlay -->
+    <section id="pause-overlay" class="modal-overlay hidden" aria-label="Menu jeda">
+      <div class="modal-card">
+        <h2 class="modal-title">PAUSE</h2>
+        <p class="modal-sub">Balapan dijeda. Lanjutkan atau ulangi dari grid start.</p>
+        <div class="modal-btns">
+          <button id="btn-resume" type="button" class="btn-primary">LANJUTKAN</button>
+          <button id="btn-restart-pause" type="button" class="btn-secondary">ULANGI BALAPAN</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Finish Overlay -->
+    <section id="finish-overlay" class="modal-overlay hidden" aria-label="Hasil balapan">
+      <div class="modal-card">
+        <span class="badge-tag">BALAPAN SELESAI</span>
+        <h2 id="finish-pos" class="modal-title">POSISI 1 / 3</h2>
+        <div id="finish-summary" class="finish-summary"></div>
+        <div class="modal-btns">
+          <button id="btn-restart-finish" type="button" class="btn-primary">BALAPAN LAGI</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

@@ -190,75 +190,112 @@
       </div>
     </div>
 
-    <!-- Title / Setup Overlay -->
-    <section id="title-overlay" class="modal-overlay" aria-label="Menu utama">
-      <div class="title-card">
-        <div class="title-top-row">
-          <span class="badge-tag">TURBO WEB v2 · 8 RACERS</span>
-          <span id="render-mode-badge" class="badge-sub">3D WebGL</span>
-        </div>
-        <h1 class="game-title">Turbo Racing 3D</h1>
-        <p class="game-subtitle">
-          Clearcoat GT cars, terrain fBM, shader laut Coastal GP, 7 rival AI, &amp; sistem <strong>NOS Boost</strong>.
-        </p>
+    <!-- Diegetic Indonesian Highway Menu Shell (NYELIP-inspired, open live 3D scene behind!) -->
+    <section id="title-overlay" class="nyelip-overlay" aria-label="Menu utama">
+      <div class="nyelip-layout">
+        <!-- Left Column: Highway Signboard + LED Ticker + Plate Input + Traffic-Light GAS! -->
+        <div class="nyelip-left">
+          <div class="highway-sign">
+            <div class="sign-top">
+              <span class="sign-icon" aria-hidden="true">↱</span>
+              <div class="sign-title-wrap">
+                <h1 class="sign-title">BALAP! 3D</h1>
+                <span id="render-mode-badge" class="sign-sub">3D WebGL · AUTO</span>
+              </div>
+            </div>
+            <div class="sign-map-tabs" role="group" aria-label="Pilih sirkuit">
+              <button type="button" class="sign-tab active" data-map="snow">
+                <strong>Snow Rally</strong><span>Group B</span>
+              </button>
+              <button type="button" class="sign-tab" data-map="sky">
+                <strong>Sky Circuit</strong><span>3 Tier</span>
+              </button>
+              <button type="button" class="sign-tab" data-map="coastal">
+                <strong>Coastal GP</strong><span>Sunset</span>
+              </button>
+              <button type="button" class="sign-tab" data-map="canyon">
+                <strong>Canyon</strong><span>Dusk</span>
+              </button>
+            </div>
+          </div>
 
-        <div class="picker-block">
-          <div class="picker-label">PILIH SIRKUIT</div>
-          <div class="map-grid" role="group" aria-label="Pilih sirkuit">
-            <button type="button" class="map-btn active" data-map="snow">
-              <strong>Snow Rally</strong>
-              <span>Salju · Group B</span>
-            </button>
-            <button type="button" class="map-btn" data-map="sky">
-              <strong>Sky Circuit</strong>
-              <span>3 Tier · Siang</span>
-            </button>
-            <button type="button" class="map-btn" data-map="coastal">
-              <strong>Coastal GP</strong>
-              <span>Laut · Senja</span>
-            </button>
-            <button type="button" class="map-btn" data-map="canyon">
-              <strong>Canyon Touge</strong>
-              <span>Ngarai · Dusk</span>
-            </button>
+          <div class="led-board" aria-hidden="true">
+            <div class="led-marquee">8 PEMBALAP · 4 SIRKUIT · NOS BOOST · MODE HP &amp; PC</div>
+            <div class="led-stats">
+              <div><strong id="led-racers">8</strong><span>PEMBALAP</span></div>
+              <div><strong id="led-diff">MEDIUM</strong><span>LEVEL</span></div>
+            </div>
+          </div>
+
+          <label class="plate-input-wrap" for="player-name-input">
+            <span class="plate-bolt" aria-hidden="true"></span>
+            <span class="plate-inner">
+              <input id="player-name-input" type="text" maxlength="10" placeholder="KETIK NAMA LO" autocomplete="off" aria-label="Nama pembalap">
+              <span class="plate-hint">NAMA PEMBALAP · PLAT #<span id="plate-num">56</span></span>
+            </span>
+            <span class="plate-bolt" aria-hidden="true"></span>
+          </label>
+
+          <div class="launch-bar">
+            <span class="tl-lamp red" aria-hidden="true"></span>
+            <span class="tl-lamp amber" aria-hidden="true"></span>
+            <button id="btn-play" type="button" class="gas-btn">GAS!</button>
+          </div>
+
+          <div class="util-pill-row">
+            <div class="picker-group dark-group" role="group" aria-label="Tingkat kesulitan">
+              <button type="button" class="q-btn dark-pill diff-btn" data-diff="easy">Easy</button>
+              <button type="button" class="q-btn dark-pill diff-btn active" data-diff="medium">Medium</button>
+              <button type="button" class="q-btn dark-pill diff-btn" data-diff="hard">Hard</button>
+            </div>
+            <div class="picker-group dark-group" role="group" aria-label="Kualitas grafis">
+              <button type="button" class="q-btn dark-pill" data-quality="low">Low</button>
+              <button type="button" class="q-btn dark-pill active" data-quality="auto">Auto</button>
+              <button type="button" class="q-btn dark-pill" data-quality="high">High</button>
+            </div>
           </div>
         </div>
 
-        <div class="picker-inline">
-          <div class="picker-group" role="group" aria-label="Tingkat kesulitan">
-            <span class="q-label">Level</span>
-            <button type="button" class="q-btn diff-btn" data-diff="easy">Easy</button>
-            <button type="button" class="q-btn diff-btn active" data-diff="medium">Medium</button>
-            <button type="button" class="q-btn diff-btn" data-diff="hard">Hard</button>
+        <!-- Right Column: Live Car Showcase & Amber Segmented Stat Bars -->
+        <div class="nyelip-right">
+          <div class="car-nav-row">
+            <button id="car-prev" type="button" class="car-arrow" aria-label="Mobil sebelumnya">‹</button>
+            <span class="car-badge-dot" id="car-color-dot"></span>
+            <button id="car-next" type="button" class="car-arrow" aria-label="Mobil berikutnya">›</button>
           </div>
 
-          <div class="picker-group" role="group" aria-label="Kualitas grafis">
-            <span class="q-label">Grafis</span>
-            <button type="button" class="q-btn" data-quality="low">Low</button>
-            <button type="button" class="q-btn active" data-quality="auto">Auto</button>
-            <button type="button" class="q-btn" data-quality="high">High</button>
+          <div class="car-info-card">
+            <h2 id="car-name" class="car-name">Group B #56</h2>
+            <p id="car-tagline" class="car-tagline">Lincah di salju, raja tikungan tajam.</p>
+
+            <div class="stat-bars-grid">
+              <div class="stat-bar-item">
+                <span>Ngebut</span>
+                <div class="seg-track" id="bar-speed"></div>
+              </div>
+              <div class="stat-bar-item">
+                <span>Tarikan</span>
+                <div class="seg-track" id="bar-accel"></div>
+              </div>
+              <div class="stat-bar-item">
+                <span>Lincah</span>
+                <div class="seg-track" id="bar-handling"></div>
+              </div>
+              <div class="stat-bar-item">
+                <span>NOS</span>
+                <div class="seg-track" id="bar-nos"></div>
+              </div>
+            </div>
+
+            <div class="cam-toggle-row">
+              <span>Kamera</span>
+              <div class="cam-seg">
+                <button type="button" class="cam-seg-btn active" data-cam-idx="0">Chase</button>
+                <button type="button" class="cam-seg-btn" data-cam-idx="1">Wide</button>
+                <button type="button" class="cam-seg-btn" data-cam-idx="2">Hood</button>
+              </div>
+            </div>
           </div>
-        </div>
-
-        <div class="racer-strip" aria-label="8 Pembalap di Grid">
-          <span class="racer-chip"><i style="background:#d9532f"></i>KAMU #56</span>
-          <span class="racer-chip"><i style="background:#facd28"></i>VIPER</span>
-          <span class="racer-chip"><i style="background:#14b2f0"></i>NAVI</span>
-          <span class="racer-chip"><i style="background:#22c55e"></i>APEX</span>
-          <span class="racer-chip"><i style="background:#9333ea"></i>BLITZ</span>
-          <span class="racer-chip"><i style="background:#f1f5f9"></i>KRONO</span>
-          <span class="racer-chip"><i style="background:#ec4899"></i>DRIFT</span>
-          <span class="racer-chip"><i style="background:#3b82f6"></i>PULSE</span>
-        </div>
-
-        <button id="btn-play" type="button" class="btn-primary">MULAI BALAPAN</button>
-
-        <div class="title-keys">
-          <span><kbd>W/S</kbd> Gas/Rem</span>
-          <span><kbd>A/D</kbd> Belok</span>
-          <span><kbd>SHIFT</kbd> NOS</span>
-          <span><kbd>SPACE</kbd> Drift</span>
-          <span><kbd>C</kbd> Kamera</span>
         </div>
       </div>
     </section>

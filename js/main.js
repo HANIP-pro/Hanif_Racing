@@ -67,6 +67,11 @@ class RacingGameApp {
     this.difficulty = localStorage.getItem('wrg_diff') || C.DEFAULT_DIFFICULTY;
     if (!C.DIFFICULTIES[this.difficulty]) this.difficulty = C.DEFAULT_DIFFICULTY;
 
+    this.carClassIdx = Number(localStorage.getItem('wrg_car_idx') || 0);
+    if (!C.CAR_CLASSES[this.carClassIdx]) this.carClassIdx = 0;
+
+    this.playerName = (localStorage.getItem('wrg_name') || C.PLAYER_LABEL).trim() || C.PLAYER_LABEL;
+
     this.quality = window.innerWidth < 720 ? 'low' : 'auto';
     this.use2DFallback = false;
     this.r3d = null;
@@ -101,9 +106,18 @@ class RacingGameApp {
   }
 
   _buildRaceGrid() {
-    this.player = new CarPhysics(this.track, C.PLAYER_COLOR, C.PLAYER_LABEL, C.PLAYER_STRIPE, true, C.PLAYER_NUM);
+    const cls = C.CAR_CLASSES[this.carClassIdx] || C.CAR_CLASSES[0];
+    this.player = new CarPhysics(
+      this.track,
+      cls.color,
+      this.playerName,
+      cls.stripe,
+      true,
+      cls.num,
+      cls
+    );
     this.entries = [
-      new RaceEntry(this.track, this.player, C.PLAYER_LABEL, C.PLAYER_HEX, true, C.GRID_SLOTS[0]),
+      new RaceEntry(this.track, this.player, this.playerName, cls.hex, true, C.GRID_SLOTS[0]),
     ];
 
     C.AI_ROSTER.forEach((spec, idx) => {
@@ -144,6 +158,19 @@ class RacingGameApp {
       qualityBtns: [...document.querySelectorAll('[data-quality]')],
       mapBtns: [...document.querySelectorAll('[data-map]')],
       diffBtns: [...document.querySelectorAll('[data-diff]')],
+      camSegBtns: [...document.querySelectorAll('[data-cam-idx]')],
+      playerNameInput: document.getElementById('player-name-input'),
+      plateNum: document.getElementById('plate-num'),
+      ledDiff: document.getElementById('led-diff'),
+      carPrev: document.getElementById('car-prev'),
+      carNext: document.getElementById('car-next'),
+      carName: document.getElementById('car-name'),
+      carTagline: document.getElementById('car-tagline'),
+      carColorDot: document.getElementById('car-color-dot'),
+      barSpeed: document.getElementById('bar-speed'),
+      barAccel: document.getElementById('bar-accel'),
+      barHandling: document.getElementById('bar-handling'),
+      barNos: document.getElementById('bar-nos'),
       diffHudBadge: document.getElementById('hud-diff-badge'),
       mapHudName: document.getElementById('hud-map-name'),
       lapVal: document.getElementById('hud-lap'),
@@ -233,6 +260,44 @@ class RacingGameApp {
       });
     }
 
+    // Player license-plate name input
+    if (this.dom.playerNameInput) {
+      this.dom.playerNameInput.value = this.playerName === C.PLAYER_LABEL ? '' : this.playerName;
+      this.dom.playerNameInput.addEventListener('input', () => {
+        const clean = this.dom.playerNameInput.value.trim().toUpperCase().slice(0, 10);
+        this.playerName = clean || C.PLAYER_LABEL;
+        localStorage.setItem('wrg_name', this.playerName);
+        this.playerEntry.name = this.playerName;
+        this.player.label = this.playerName;
+        this.hudCache.stand = '';
+      });
+    }
+
+    // Car class carousel (< / >)
+    const switchCar = (delta) => {
+      const len = C.CAR_CLASSES.length;
+      this.carClassIdx = (this.carClassIdx + delta + len) % len;
+      localStorage.setItem('wrg_car_idx', String(this.carClassIdx));
+      this._buildRaceGrid();
+      this._syncSelectionButtons();
+      this._initRenderer3D();
+    };
+    this.dom.carPrev?.addEventListener('click', () => switchCar(-1));
+    this.dom.carNext?.addEventListener('click', () => switchCar(1));
+
+    // Camera segmented control on home screen
+    for (const btn of this.dom.camSegBtns) {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.camIdx);
+        if (this.r3d && Number.isFinite(idx)) {
+          this.r3d.camModeIndex = idx;
+          this.dom.camSegBtns.forEach((b) => b.classList.toggle('active', Number(b.dataset.camIdx) === idx));
+          const mode = C.CAMERA_MODES[idx];
+          if (mode && this.dom.btnCamHud) this.dom.btnCamHud.textContent = mode.label;
+        }
+      });
+    }
+
     this.input.bindAnalogStick(
       document.getElementById('analog-base'),
       document.getElementById('analog-knob')
@@ -253,12 +318,32 @@ class RacingGameApp {
     this._initRenderer3D();
   }
 
+  _renderSegBar(el, val) {
+    if (!el) return;
+    let html = '';
+    for (let i = 1; i <= 10; i++) {
+      html += `<span class="seg-pip${i <= val ? ' on' : ''}"></span>`;
+    }
+    el.innerHTML = html;
+  }
+
   _syncSelectionButtons() {
     this.dom.qualityBtns.forEach((b) => b.classList.toggle('active', b.dataset.quality === this.quality));
     this.dom.mapBtns.forEach((b) => b.classList.toggle('active', b.dataset.map === this.mapId));
     this.dom.diffBtns.forEach((b) => b.classList.toggle('active', b.dataset.diff === this.difficulty));
     if (this.dom.diffHudBadge) this.dom.diffHudBadge.textContent = C.DIFFICULTIES[this.difficulty].label;
+    if (this.dom.ledDiff) this.dom.ledDiff.textContent = C.DIFFICULTIES[this.difficulty].label;
     if (this.dom.mapHudName) this.dom.mapHudName.textContent = C.MAPS[this.mapId].shortName;
+
+    const cls = C.CAR_CLASSES[this.carClassIdx] || C.CAR_CLASSES[0];
+    if (this.dom.carName) this.dom.carName.textContent = cls.name;
+    if (this.dom.carTagline) this.dom.carTagline.textContent = cls.tagline;
+    if (this.dom.carColorDot) this.dom.carColorDot.style.background = cls.hex;
+    if (this.dom.plateNum) this.dom.plateNum.textContent = cls.num;
+    this._renderSegBar(this.dom.barSpeed, cls.stats.speed);
+    this._renderSegBar(this.dom.barAccel, cls.stats.accel);
+    this._renderSegBar(this.dom.barHandling, cls.stats.handling);
+    this._renderSegBar(this.dom.barNos, cls.stats.nos);
   }
 
   async _initRenderer3D() {

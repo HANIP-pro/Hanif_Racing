@@ -8,6 +8,7 @@ import {
   createSnowRoadTextures,
   createRallyPlateTexture,
   createSnowFrostTexture,
+  createHighwaySignTexture,
   createGrassTexture,
   createConcreteTexture,
   createCheckeredTexture,
@@ -928,6 +929,39 @@ export class RacingRenderer3D {
       this.scene.add(board);
     }
 
+    // Authentic green Indonesian toll-road overhead signboards around each circuit!
+    const signLabels = [
+      ['TIKUNGAN', 'CHECKPOINT', '300 m'],
+      ['RAMP NAIK', 'PUNCAK', '500 m'],
+      ['TURUNAN', 'START / FINISH', '400 m'],
+    ];
+    const signSteel = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45, metalness: 0.7 });
+    signLabels.forEach(([lTxt, rTxt, dTxt], sIdx) => {
+      const idx = Math.floor(((sIdx + 1) * tr.N) / (signLabels.length + 1));
+      const [sx, sz] = tr.points[idx];
+      const sy = tr.ys[idx];
+      const sg = new THREE.Group();
+      sg.position.set(sx, sy, -sz);
+      sg.rotation.y = (-tr.headings[idx] * Math.PI) / 180;
+      const span = C.WALL_OFFSET + 2.4;
+      for (const side of [-1, 1]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.95, 11.2, 0.95), signSteel);
+        leg.position.set(side * span, 5.6, 0);
+        sg.add(leg);
+      }
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(span * 2 + 1.0, 0.9, 0.9), signSteel);
+      beam.position.set(0, 10.6, 0);
+      sg.add(beam);
+      const tex = createHighwaySignTexture(lTxt, rTxt, dTxt);
+      const board = new THREE.Mesh(
+        new THREE.BoxGeometry(16.5, 6.0, 0.35),
+        new THREE.MeshStandardMaterial({ map: tex, roughness: 0.42, metalness: 0.08 })
+      );
+      board.position.set(0, 10.8, 0.55);
+      sg.add(board);
+      this.scene.add(sg);
+    });
+
     // Landmark beacons / lighthouses
     for (const [tx, tz] of md.towers || []) {
       if (tr.minDistToTrack(tx, tz) < 55) continue;
@@ -1495,9 +1529,18 @@ export class RacingRenderer3D {
   updateCamera(car, dt, isTitleOrbit = false) {
     if (isTitleOrbit) {
       this.titleAngle += dt * 0.14;
-      this.camera.position.set(car.px + Math.sin(this.titleAngle) * 76, car.py + 44 + Math.sin(this.titleAngle * 1.4) * 6, -car.pz + Math.cos(this.titleAngle) * 76);
-      this.camera.lookAt(car.px + 12, car.py + 10, -car.pz - 14);
-      this.camera.fov = 56;
+      // Frame the open highway/circuit from behind-left of the starting grid (never blocked by grandstand roof!)
+      const sway = Math.sin(this.titleAngle * 1.1) * 14;
+      const r = (car.heading * Math.PI) / 180;
+      const bx = -Math.sin(r), bz = Math.cos(r);
+      const rx = Math.cos(r), rz = Math.sin(r);
+      this.camera.position.set(
+        car.px + bx * 24 + rx * (-14 + sway),
+        car.py + 9.5 + Math.sin(this.titleAngle * 0.8) * 1.8,
+        -car.pz + bz * 24 + rz * (-14 + sway)
+      );
+      this.camera.lookAt(car.px - bx * 28, car.py + 5.5, -car.pz - bz * 28);
+      this.camera.fov = 58;
       this.camera.updateProjectionMatrix();
       this._followSunShadow(car);
       return;

@@ -3,13 +3,17 @@
 import * as C from './config.js';
 
 export class CarPhysics {
-  constructor(track, color, label, stripeColor = 0xffffff, isPlayer = false, carNum = '56') {
+  constructor(track, color, label, stripeColor = 0xffffff, isPlayer = false, carNum = '56', mods = null) {
     this.track = track;
     this.color = color;
     this.stripeColor = stripeColor;
     this.label = label;
     this.isPlayer = isPlayer;
     this.carNum = carNum;
+    this.maxSpeedMult = mods?.maxSpeedMult ?? 1.0;
+    this.accelMult = mods?.accelMult ?? 1.0;
+    this.gripMult = mods?.gripMult ?? 1.0;
+    this.nosMult = mods?.nosMult ?? 1.0;
 
     this.px = 0;
     this.py = 0;
@@ -151,8 +155,9 @@ export class CarPhysics {
     vf -= ((C.CAR_GRAVITY * sf) / Math.sqrt(1.0 + sf * sf)) * dt;
 
     // Longitudinal acceleration / braking / NOS
-    const activeMaxSpeed = this.nosActive ? C.CAR_MAX_SPEED * C.NOS_TOP_SPEED_MULT : C.CAR_MAX_SPEED;
-    const activeAccel = this.nosActive ? C.CAR_ACCEL * C.NOS_ACCEL_MULT : C.CAR_ACCEL;
+    const baseMax = C.CAR_MAX_SPEED * this.maxSpeedMult;
+    const activeMaxSpeed = this.nosActive ? baseMax * C.NOS_TOP_SPEED_MULT * this.nosMult : baseMax;
+    const activeAccel = (this.nosActive ? C.CAR_ACCEL * C.NOS_ACCEL_MULT * this.nosMult : C.CAR_ACCEL) * this.accelMult;
 
     this.isBraking = false;
     if (!ctrl) {
@@ -184,16 +189,16 @@ export class CarPhysics {
         vf *= Math.max(0.0, 1.0 - C.KERB_DRAG * dt);
       }
     }
-    const cap = C.CAR_MAX_SPEED * (this.nosActive ? C.NOS_TOP_SPEED_MULT : C.CAR_MAX_OVERSPEED);
+    const cap = baseMax * (this.nosActive ? C.NOS_TOP_SPEED_MULT * this.nosMult : C.CAR_MAX_OVERSPEED);
     // Gentle decay when releasing NOS above normal top speed
-    if (!this.nosActive && vf > C.CAR_MAX_SPEED * C.CAR_MAX_OVERSPEED) {
-      vf = C.moveToward(vf, C.CAR_MAX_SPEED * C.CAR_MAX_OVERSPEED, 14.0 * dt);
+    if (!this.nosActive && vf > baseMax * C.CAR_MAX_OVERSPEED) {
+      vf = C.moveToward(vf, baseMax * C.CAR_MAX_OVERSPEED, 14.0 * dt);
     } else {
       vf = C.clamp(vf, -C.CAR_MAX_REVERSE, cap);
     }
 
     // Lateral grip (drift)
-    let grip = handbrake && ctrl ? C.CAR_GRIP_HANDBRAKE : C.CAR_GRIP;
+    let grip = (handbrake && ctrl ? C.CAR_GRIP_HANDBRAKE : C.CAR_GRIP) * this.gripMult;
     grip *= 1.0 - C.CAR_GRIP_STEER_LOSS * Math.abs(this.steer) * Math.min(1.0, Math.abs(vf) / C.CAR_MAX_SPEED);
     const factor = C.clamp(grip * dt, 0.0, 1.0);
     const removed = Math.abs(vl) * factor;

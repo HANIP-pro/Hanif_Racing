@@ -443,3 +443,48 @@ export function createSnowFrostTexture() {
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
+
+// Authentic green Indonesian toll-road overhead directional signboard!
+export function createHighwaySignTexture(leftDest = 'TIKUNGAN', mainDest = 'FINISH', distText = '500 m') {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 192;
+  const ctx = c.getContext('2d');
+
+  // Classic toll-road green
+  ctx.fillStyle = '#0b6e44';
+  ctx.fillRect(0, 0, 512, 192);
+
+  // Crisp double white highway border
+  ctx.strokeStyle = '#f8fafc';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(10, 10, 492, 172);
+
+  // Vertical divider
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(210, 26);
+  ctx.lineTo(210, 166);
+  ctx.stroke();
+
+  // Left lane arrow (curve/turn)
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 44px "Segoe UI", system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('↖', 110, 74);
+  ctx.font = '800 28px "Segoe UI", system-ui, sans-serif';
+  ctx.fillText(leftDest, 110, 128);
+
+  // Right lane arrow (straight ahead)
+  ctx.font = '900 44px "Segoe UI", system-ui, sans-serif';
+  ctx.fillText('↑', 360, 74);
+  ctx.font = '900 34px "Segoe UI", system-ui, sans-serif';
+  ctx.fillText(mainDest, 360, 120);
+  ctx.fillStyle = '#fde047';
+  ctx.font = '800 24px "Segoe UI", system-ui, sans-serif';
+  ctx.fillText(distText, 360, 156);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}

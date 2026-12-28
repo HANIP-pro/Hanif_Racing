@@ -306,6 +306,52 @@ export const PLAYER_COLOR = 0xd9532f;
 export const PLAYER_STRIPE = 0xf4f6f9;
 export const PLAYER_NUM = '56';
 
+// Playable Car Classes (real physics + NYELIP-style stat bars /10)
+export const CAR_CLASSES = [
+  {
+    id: 'rally',
+    name: 'Group B #56',
+    tagline: 'Lincah di salju, raja tikungan tajam.',
+    color: 0xd9532f,
+    hex: '#d9532f',
+    stripe: 0xf4f6f9,
+    num: '56',
+    stats: { speed: 8, accel: 9, handling: 9, nos: 8 },
+    maxSpeedMult: 1.0,
+    accelMult: 1.06,
+    gripMult: 1.08,
+    nosMult: 1.0,
+  },
+  {
+    id: 'gt',
+    name: 'GT-R Apex',
+    tagline: 'Top speed ganas, NOS super panjang.',
+    color: 0x0ea5e9,
+    hex: '#0ea5e9',
+    stripe: 0xffffff,
+    num: '01',
+    stats: { speed: 10, accel: 8, handling: 7, nos: 10 },
+    maxSpeedMult: 1.07,
+    accelMult: 0.96,
+    gripMult: 0.95,
+    nosMult: 1.15,
+  },
+  {
+    id: 'trophy',
+    name: 'Baja Turbo',
+    tagline: 'Tarikan instan, anti senggol di grid.',
+    color: 0xfacc15,
+    hex: '#facc15',
+    stripe: 0x111827,
+    num: '77',
+    stats: { speed: 8, accel: 10, handling: 8, nos: 8 },
+    maxSpeedMult: 0.97,
+    accelMult: 1.14,
+    gripMult: 1.04,
+    nosMult: 1.05,
+  },
+];
+
 export const TIER_COLORS = { 1: '#2ea85a', 2: '#f09c1e', 3: '#e84855' };
 
 export const AI_ROSTER = [

@@ -233,8 +233,10 @@ class RacingGameApp {
       });
     }
 
-    this.input.bindTouchButton(document.getElementById('tc-left'), 'left');
-    this.input.bindTouchButton(document.getElementById('tc-right'), 'right');
+    this.input.bindAnalogStick(
+      document.getElementById('analog-base'),
+      document.getElementById('analog-knob')
+    );
     this.input.bindTouchButton(document.getElementById('tc-gas'), 'throttle');
     this.input.bindTouchButton(document.getElementById('tc-brake'), 'brake');
     this.input.bindTouchButton(document.getElementById('tc-drift'), 'handbrake', true);

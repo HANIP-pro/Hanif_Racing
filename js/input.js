@@ -3,7 +3,7 @@
 export class InputManager {
   constructor() {
     this.keys = new Set();
-    this.touch = { throttle: 0, brake: 0, left: 0, right: 0, handbrake: false, boost: false };
+    this.touch = { throttle: 0, brake: 0, left: 0, right: 0, analogSteer: 0, handbrake: false, boost: false };
     this._touchSources = new Map(); // prop -> Set<string> so multiple buttons share one input cleanly
     this._prevPadPause = false;
     this._prevPadCam = false;
@@ -30,8 +30,10 @@ export class InputManager {
     this.touch.brake = 0;
     this.touch.left = 0;
     this.touch.right = 0;
+    this.touch.analogSteer = 0;
     this.touch.handbrake = false;
     this.touch.boost = false;
+    this._resetStickUI?.();
   }
 
   _handleKeyDown(e) {
@@ -91,6 +93,63 @@ export class InputManager {
     el.addEventListener('lostpointercapture', up);
   }
 
+  bindAnalogStick(baseEl, knobEl) {
+    if (!baseEl || !knobEl) return;
+    let activeId = null;
+    const deadzone = 0.08;
+
+    const reset = () => {
+      activeId = null;
+      this.touch.analogSteer = 0;
+      knobEl.style.transform = 'translate(-50%, -50%)';
+      baseEl.classList.remove('active');
+    };
+    this._resetStickUI = reset;
+
+    const updateFromPointer = (e) => {
+      const rect = baseEl.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const maxR = rect.width * 0.32;
+      let dx = e.clientX - cx;
+      let dy = e.clientY - cy;
+      const dist = Math.hypot(dx, dy);
+      if (dist > maxR) {
+        const s = maxR / dist;
+        dx *= s;
+        dy *= s;
+      }
+      knobEl.style.transform = `translate(calc(-50% + ${dx.toFixed(1)}px), calc(-50% + ${dy.toFixed(1)}px))`;
+      const nx = dx / maxR;
+      if (Math.abs(nx) <= deadzone) {
+        this.touch.analogSteer = 0;
+      } else {
+        this.touch.analogSteer = ((Math.abs(nx) - deadzone) / (1 - deadzone)) * Math.sign(nx);
+      }
+    };
+
+    baseEl.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (activeId !== null) return;
+      activeId = e.pointerId;
+      baseEl.setPointerCapture?.(e.pointerId);
+      baseEl.classList.add('active');
+      updateFromPointer(e);
+    });
+    baseEl.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== activeId) return;
+      e.preventDefault();
+      updateFromPointer(e);
+    });
+    const end = (e) => {
+      if (e.pointerId !== activeId) return;
+      reset();
+    };
+    baseEl.addEventListener('pointerup', end);
+    baseEl.addEventListener('pointercancel', end);
+    baseEl.addEventListener('lostpointercapture', end);
+  }
+
   poll() {
     let throttle = this.keys.has('KeyW') || this.keys.has('ArrowUp') ? 1 : 0;
     let brake = this.keys.has('KeyS') || this.keys.has('ArrowDown') ? 1 : 0;
@@ -103,7 +162,8 @@ export class InputManager {
     if (this.touch.throttle) throttle = 1;
     if (this.touch.brake) brake = 1;
     const tSteer = this.touch.right - this.touch.left;
-    if (tSteer !== 0) steer = tSteer;
+    if (Math.abs(this.touch.analogSteer) > 0.01) steer = this.touch.analogSteer;
+    else if (tSteer !== 0) steer = tSteer;
     if (this.touch.handbrake) handbrake = true;
     if (this.touch.boost) boost = true;
 

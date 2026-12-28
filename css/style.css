@@ -578,84 +578,97 @@ kbd {
   box-shadow: 0 0 22px rgba(34, 211, 238, 0.85);
 }
 
-/* Left PS / GameBoy D-Pad Shell */
-.dpad-shell {
+/* Left PlayStation Analog Thumbstick */
+.analog-base {
   position: relative;
-  width: 144px;
-  height: 114px;
-  border-radius: 28px;
-  background: radial-gradient(circle at 50% 40%, rgba(51, 65, 85, 0.74), rgba(15, 23, 42, 0.82));
-  border: 2px solid rgba(255, 255, 255, 0.35);
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  width: 136px;
+  height: 136px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 42%, rgba(30, 41, 59, 0.72), rgba(2, 6, 23, 0.88));
+  border: 2.5px solid rgba(255, 255, 255, 0.34);
+  box-shadow:
+    0 14px 30px rgba(0, 0, 0, 0.42),
+    inset 0 8px 18px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
 }
 
-.dpad-cross-v {
-  position: absolute;
-  left: 50%;
-  top: 14px;
-  width: 34px;
-  height: calc(100% - 28px);
-  transform: translateX(-50%);
-  border-radius: 8px;
-  background: rgba(15, 23, 42, 0.62);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  pointer-events: none;
+.analog-base.active {
+  cursor: grabbing;
+  border-color: rgba(249, 115, 22, 0.92);
+  box-shadow:
+    0 14px 30px rgba(0, 0, 0, 0.45),
+    0 0 18px rgba(249, 115, 22, 0.45),
+    inset 0 8px 18px rgba(0, 0, 0, 0.7);
 }
 
-.dpad-hub {
+.analog-ring {
   position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 26px;
-  height: 26px;
-  transform: translate(-50%, -50%);
+  inset: 14px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(15, 23, 42, 0.9), rgba(51, 65, 85, 0.7));
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  border: 1.5px dashed rgba(255, 255, 255, 0.18);
   pointer-events: none;
-  z-index: 2;
 }
 
-.dpad-btn {
+.analog-dir {
   position: absolute;
   top: 50%;
   transform: translateY(-50%);
-  width: 60px;
-  height: 68px;
-  border: 1.5px solid rgba(255, 255, 255, 0.36);
-  background: linear-gradient(180deg, rgba(71, 85, 105, 0.88), rgba(30, 41, 59, 0.92));
-  color: #f8fafc;
   font-size: 20px;
   font-weight: 900;
-  touch-action: none;
+  color: rgba(255, 255, 255, 0.45);
+  pointer-events: none;
+}
+.analog-dir.left { left: 9px; }
+.analog-dir.right { right: 9px; }
+.analog-base.active .analog-dir { color: rgba(253, 186, 116, 0.85); }
+
+.analog-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 66px;
+  height: 66px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle at 38% 32%, #64748b 0%, #1e293b 56%, #0f172a 100%);
+  border: 2.5px solid rgba(255, 255, 255, 0.55);
+  box-shadow:
+    0 8px 18px rgba(0, 0, 0, 0.55),
+    inset 0 2px 5px rgba(255, 255, 255, 0.25),
+    inset 0 -5px 10px rgba(0, 0, 0, 0.65);
+  pointer-events: none;
   display: grid;
   place-items: center;
-  cursor: pointer;
-  z-index: 1;
-  transition: transform 0.08s ease, background 0.08s ease;
+  will-change: transform;
 }
 
-.dpad-left {
-  left: 8px;
-  border-radius: 16px 8px 8px 16px;
-  padding-right: 10px;
+.analog-cap-ring {
+  position: absolute;
+  inset: 9px;
+  border-radius: 50%;
+  border: 2px solid rgba(15, 23, 42, 0.72);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.65), 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
-.dpad-right {
-  right: 8px;
-  border-radius: 8px 16px 16px 8px;
-  padding-left: 10px;
+.analog-cap-label {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: rgba(226, 232, 240, 0.68);
 }
 
-.dpad-btn.active {
-  transform: translateY(-50%) scale(0.93);
-  background: linear-gradient(180deg, #f97316, #ea580c);
-  border-color: #fed7aa;
-  color: #ffffff;
-  box-shadow: 0 0 18px rgba(249, 115, 22, 0.72);
+.analog-base.active .analog-knob {
+  border-color: #fdba74;
+  box-shadow:
+    0 8px 20px rgba(0, 0, 0, 0.6),
+    0 0 14px rgba(249, 115, 22, 0.55),
+    inset 0 2px 5px rgba(255, 255, 255, 0.3);
 }
 
 /* Right PlayStation Diamond Cluster */
@@ -800,11 +813,11 @@ kbd {
   .tier-pill { font-size: 9px; padding: 2px 5px; }
   .alt-readout { font-size: 10px; min-width: 26px; }
   .hud-actions { display: none; }
-  .hud-bottom-left { bottom: calc(182px + var(--safe-b)); }
+  .hud-bottom-left { bottom: calc(198px + var(--safe-b)); }
   .minimap-card { width: 106px; padding: 5px; }
   #minimap-canvas { width: 96px; height: 96px; }
   .minimap-legend { display: none; }
-  .hud-bottom-right { bottom: calc(182px + var(--safe-b)); }
+  .hud-bottom-right { bottom: calc(198px + var(--safe-b)); }
   .speedo-card { width: 128px; padding: 6px 8px 8px; }
   .speedo-svg { width: 96px; height: 56px; }
   .speedo-readout { top: 24px; }
@@ -827,7 +840,8 @@ kbd {
   .timer-main { font-size: 18px; }
   .standings-card { display: none; }
   .hud-actions { display: none; }
-  .dpad-shell { width: 132px; height: 102px; }
+  .analog-base { width: 122px; height: 122px; }
+  .analog-knob { width: 58px; height: 58px; }
   .diamond-shell { width: 142px; height: 142px; }
   .ps-btn { width: 48px; height: 48px; }
   .ps-bottom { width: 52px; height: 52px; }

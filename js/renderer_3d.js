@@ -2,6 +2,7 @@
 // fBM displaced terrain + animated GLSL water + clearcoat GT cars + twin NOS flames + bump maps
 
 import * as THREE from 'three';
+import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js';
 import * as C from './config.js';
 import {
   createAsphaltTextures,
@@ -148,7 +149,56 @@ export class RacingRenderer3D {
 
     this.carMeshes = new Map();
     this.animTime = 0;
+    this.glbTemplate = null;
+    this._loadApexGtrModel();
     this.resize();
+  }
+
+  _loadApexGtrModel() {
+    // Cache parsed GLTF scene globally across map/quality switches
+    if (RacingRenderer3D._cachedApexGtr) {
+      this.glbTemplate = RacingRenderer3D._cachedApexGtr;
+      this._upgradeAllCarsToGlb();
+      return;
+    }
+    const loader = new GLTFLoader();
+    loader.load(
+      './assets/apex_gtr.glb',
+      (gltf) => {
+        const scene = gltf.scene;
+        // Rotate +90° around Y so GLB +X front faces Three.js -Z forward!
+        scene.rotation.y = Math.PI / 2;
+        scene.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(scene);
+        const center = box.getCenter(new THREE.Vector3());
+        // Center X/Z, sit tires flush on y = 0
+        scene.position.set(-center.x, -box.min.y, -center.z);
+        // Flag geometries as shared so map/quality switches never dispose cached GLB buffers
+        scene.traverse((c) => {
+          if (c.isMesh && c.geometry) c.geometry.userData.shared = true;
+        });
+        RacingRenderer3D._cachedApexGtr = scene;
+        this.glbTemplate = scene;
+        this._upgradeAllCarsToGlb();
+      },
+      undefined,
+      (err) => {
+        console.warn('Could not load assets/apex_gtr.glb, keeping procedural fallback:', err);
+      }
+    );
+  }
+
+  _upgradeAllCarsToGlb() {
+    if (this.disposed || !this.glbTemplate) return;
+    const cars = Array.from(this.carMeshes.keys());
+    for (const car of cars) {
+      const oldRec = this.carMeshes.get(car);
+      if (oldRec && !oldRec.isGlb) {
+        this.scene.remove(oldRec.root);
+        this.carMeshes.delete(car);
+        this.createCarMesh(car);
+      }
+    }
   }
 
   _buildSkyAndLighting() {
@@ -1074,8 +1124,161 @@ export class RacingRenderer3D {
     this._skidAcc = 0;
   }
 
-  // Automotive Clearcoat GT Supercar + Twin Animated NOS Flame Cones
+  // Load apex_gtr.glb (from D:\Coba Antigravity\coba blender) with dynamic liveries, lights & NOS flames
   createCarMesh(carPhys) {
+    if (this.glbTemplate) {
+      return this._createApexGtrCarMesh(carPhys);
+    }
+    return this._createProceduralCarMesh(carPhys);
+  }
+
+  _createApexGtrCarMesh(carPhys) {
+    const root = new THREE.Group();
+    const body = new THREE.Group();
+    root.add(body);
+
+    const modelClone = this.glbTemplate.clone(true);
+    const scaleFactor = 1.04; // 5.0m -> crisp motorsport scale on 27m wide track
+    modelClone.scale.setScalar(scaleFactor);
+
+    const paintMat = new THREE.MeshPhysicalMaterial({
+      color: carPhys.color,
+      roughness: 0.18,
+      metalness: 0.65,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.06,
+      envMapIntensity: 1.5,
+    });
+    const stripeMat = new THREE.MeshPhysicalMaterial({
+      color: carPhys.stripeColor,
+      roughness: 0.22,
+      metalness: 0.22,
+      clearcoat: 0.85,
+    });
+    const tailMat = new THREE.MeshStandardMaterial({
+      color: 0xcc1818,
+      emissive: 0xff1e1e,
+      emissiveIntensity: 1.2,
+      roughness: 0.15,
+    });
+
+    modelClone.traverse((child) => {
+      if (!child.isMesh) return;
+      child.castShadow = this.preset.shadows;
+      child.receiveShadow = true;
+      const n = (child.name || '').toLowerCase();
+      const mn = (child.material?.name || '').toLowerCase();
+
+      if (n.includes('body_shell') || n.includes('wing_endplates') || n.includes('tire_accents') || n.includes('shark_fin')) {
+        child.material = paintMat;
+      } else if (n.includes('livery_stripe')) {
+        child.material = stripeMat;
+      } else if (n.includes('taillight') || n.includes('rain_light')) {
+        child.material = tailMat;
+      } else if (n.includes('headlights')) {
+        child.material = new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          emissive: 0xfff8dc,
+          emissiveIntensity: 1.8,
+          roughness: 0.08,
+        });
+      } else if (n.includes('canopy_glass')) {
+        child.material = new THREE.MeshPhysicalMaterial({
+          color: 0x162230,
+          roughness: 0.05,
+          metalness: 0.82,
+          clearcoat: 1.0,
+          transparent: true,
+          opacity: 0.78,
+          envMapIntensity: 1.65,
+        });
+      } else if (mn.includes('carbon') || mn.includes('matte_black')) {
+        if (child.material) {
+          child.material = child.material.clone();
+          child.material.envMapIntensity = 1.1;
+        }
+      }
+    });
+
+    body.add(modelClone);
+
+    // Subtle snow-frost rear crust on Snow Rally map
+    if (this.isSnowMap && this.textures.snowFrost) {
+      const frost = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.98, 0.44),
+        new THREE.MeshBasicMaterial({ map: this.textures.snowFrost, transparent: true, opacity: 0.65, depthWrite: false })
+      );
+      frost.position.set(0, 0.44, 2.38);
+      body.add(frost);
+    }
+
+    // Twin/Quad NOS exhaust flame cones aligned to apex_gtr center exhausts!
+    const nosFlames = [];
+    const flameOuterMat = new THREE.MeshBasicMaterial({ color: 0x00d9ff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
+    const flameInnerMat = new THREE.MeshBasicMaterial({ color: 0xe6fbff, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
+    const coneGeo = new THREE.ConeGeometry(0.11, 1.8, 10);
+    coneGeo.rotateX(Math.PI / 2);
+    const coreGeo = new THREE.ConeGeometry(0.055, 1.1, 8);
+    coreGeo.rotateX(Math.PI / 2);
+
+    for (const sx of [-0.24, -0.08, 0.08, 0.24]) {
+      const fg = new THREE.Group();
+      fg.position.set(sx, 0.46, 2.48);
+      const outer = new THREE.Mesh(coneGeo, flameOuterMat); outer.position.z = 0.86;
+      const inner = new THREE.Mesh(coreGeo, flameInnerMat); inner.position.z = 0.52;
+      fg.add(outer, inner);
+      fg.visible = false;
+      body.add(fg);
+      nosFlames.push(fg);
+    }
+
+    // Headlight ground pool (Sunset / Dusk / Snow)
+    if (this.mapDef.theme !== 'daylight') {
+      const beam = new THREE.Mesh(
+        new THREE.PlaneGeometry(4.6, 12.0),
+        new THREE.MeshBasicMaterial({
+          map: this.textures.smoke, color: 0xfff3cc, transparent: true, opacity: 0.26,
+          blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2,
+        })
+      );
+      beam.rotation.x = -Math.PI / 2;
+      beam.position.set(0, 0.1, -8.2);
+      root.add(beam);
+    }
+
+    // Dynamic brake-light tarmac glow + cyan NOS underglow
+    const brakeGlowMat = new THREE.MeshBasicMaterial({
+      map: this.textures.smoke, color: 0xff2222, transparent: true, opacity: 0.0,
+      blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2,
+    });
+    const brakeGlow = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.0), brakeGlowMat);
+    brakeGlow.rotation.x = -Math.PI / 2; brakeGlow.position.set(0, 0.1, 3.15);
+    root.add(brakeGlow);
+
+    const nosGlowMat = new THREE.MeshBasicMaterial({
+      map: this.textures.smoke, color: 0x00d9ff, transparent: true, opacity: 0.0,
+      blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2,
+    });
+    const nosGlow = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 6.4), nosGlowMat);
+    nosGlow.rotation.x = -Math.PI / 2; nosGlow.position.set(0, 0.09, 0.9);
+    root.add(nosGlow);
+
+    // Contact AO shadow
+    const shadowPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.4, 6.2),
+      new THREE.MeshBasicMaterial({ map: this.textures.contactShadow, transparent: true, opacity: 0.78, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 })
+    );
+    shadowPlane.rotation.x = -Math.PI / 2; shadowPlane.position.y = 0.05;
+    root.add(shadowPlane);
+
+    this.scene.add(root);
+    const rec = { root, body, spinners: [], frontMounts: [], tailMat, nosFlames, brakeGlowMat, nosGlowMat, isGlb: true };
+    this.carMeshes.set(carPhys, rec);
+    return rec;
+  }
+
+  // Fallback procedural GT supercar shown only before apex_gtr.glb finishes loading
+  _createProceduralCarMesh(carPhys) {
     const root = new THREE.Group();
     const body = new THREE.Group();
     root.add(body);
@@ -1413,9 +1616,12 @@ export class RacingRenderer3D {
       const steerRad = (-car.steer * C.CAR_VISUAL_MAX_STEER * Math.PI) / 180;
       for (const fm of m.frontMounts) fm.rotation.y = steerRad;
 
-      m.tailMat.color.setHex(car.isBraking ? 0xff2222 : 0x7a1212);
+      m.tailMat.color.setHex(car.isBraking ? 0xff2222 : 0x8a1414);
+      if (m.tailMat.emissiveIntensity !== undefined) {
+        m.tailMat.emissiveIntensity = car.isBraking ? 3.2 : 0.75;
+      }
       if (m.brakeGlowMat) m.brakeGlowMat.opacity = car.isBraking ? 0.55 : 0.0;
-      if (m.nosGlowMat) m.nosGlowMat.opacity = car.nosVisual * 0.48;
+      if (m.nosGlowMat) m.nosGlowMat.opacity = car.nosVisual * 0.5;
 
       // Flickering twin NOS flame cones!
       const showNos = car.nosVisual > 0.08;
@@ -1627,7 +1833,7 @@ export class RacingRenderer3D {
   dispose() {
     this.disposed = true;
     this.scene.traverse((obj) => {
-      if (obj.geometry) obj.geometry.dispose();
+      if (obj.geometry && !obj.geometry.userData?.shared) obj.geometry.dispose();
       if (obj.material) {
         if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
         else obj.material.dispose();

@@ -294,9 +294,9 @@ export const FOV_NOS_BONUS = 12;
 export const FOV_LERP = 4.8;
 
 export const CAMERA_MODES = [
-  { id: 'chase', label: 'CHASE', dist: 9.0, pullback: 4.4, height: 3.6, lookAhead: 7.5, lookHeight: 1.4 },
-  { id: 'far', label: 'WIDE', dist: 14.5, pullback: 5.5, height: 6.2, lookAhead: 10.5, lookHeight: 1.5 },
-  { id: 'hood', label: 'HOOD', dist: -0.35, pullback: 0.0, height: 1.42, lookAhead: 18.0, lookHeight: 1.15 },
+  { id: 'chase', label: 'CHASE', dist: 8.2, pullback: 4.2, height: 3.15, lookAhead: 7.5, lookHeight: 1.25 },
+  { id: 'far', label: 'WIDE', dist: 13.8, pullback: 5.2, height: 5.8, lookAhead: 10.5, lookHeight: 1.45 },
+  { id: 'hood', label: 'HOOD', dist: -0.3, pullback: 0.0, height: 1.28, lookAhead: 18.0, lookHeight: 1.05 },
 ];
 
 // Player sports the iconic burnt orange-red Group B rally livery!

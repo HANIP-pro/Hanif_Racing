@@ -1,37 +1,34 @@
-# Sirkuit 3 Tingkat — Web Racing Game
+# Turbo Racing 3D — Sirkuit 3 Tingkat (Web)
 
-Port web 1:1 dari game balap Python Ursina (`D:\PROGRAM\Coba Python\racing_game`) dengan **upgrade grafis Three.js WebGL** dan dukungan **100% offline / lokal** (tanpa CDN, tanpa bundler wajib).
+**Main langsung online (PC & HP):** **https://hanip-pro.github.io/Hanif_Racing/**
+
+Port web dari game balap Python Ursina (`D:\PROGRAM\Coba Python\racing_game`) dengan **upgrade grafis Three.js WebGL (PRISM Realism Stack)**, 3 map, 8 pembalap, mode `Easy / Medium / Hard`, **NOS Boost**, dan dukungan **100% offline / lokal** (tanpa CDN, tanpa bundler wajib).
+
+## Fitur Utama (v2)
+- **3 Sirkuit**:
+  - **Sky Circuit** — Sirkuit vertikal 3 tingkat siang hari (asli dari Python)
+  - **Coastal GP** — Sirkuit pesisir *golden sunset* dengan shader air laut GLSL & pohon palem
+  - **Canyon Touge** — Ngarai *dusk* dengan tebing & batu merah terdisplasi
+- **8 Pembalap di Grid**: **KAMU** + 7 AI NPC (**VIPER**, **NAVI**, **APEX**, **BLITZ**, **KRONO**, **DRIFT**, **PULSE**) dengan *racing line* & gaya balap berbeda
+- **Mode Kesulitan**: `EASY`, `MEDIUM`, `HARD` (kecepatan, tikungan, pengereman, rubber-banding, dan penggunaan NOS AI)
+- **NOS Boost**: Api knalpot biru kembar, *speed lines* radial, FOV punch, guncangan kamera, & suara turbo jet (`+55%` akselerasi, top speed `1.28×`), terisi pelan saat melaju & **3× lebih cepat saat drift**
+- **Grafis Three.js 0.188**: Terrain `fBM` noise-displaced, aspal bump + roughness map, mobil GT clearcoat `MeshPhysicalMaterial` + refleksi `PMREMGenerator`, partikel bokeh halus, start gantry 5-LED, skidmarks, asap drift, & percikan guardrail
+- **Procedural Web Audio**: Synth mesin 5-gigi, decit ban drift, turbo NOS, angin, countdown, checkpoint/lap, & benturan
+- **Ramah HP & Offline**: Kontrol sentuh multi-touch (`◀ ▶`, `NOS`, `DRIFT`, `REM`, `GAS`), Gamepad API, kualitas `Low / Auto / High`, & fallback Canvas 2D otomatis
 
 ## Cara Menjalankan Lokal
-
-### Cara Paling Cepat
-Double-click **`PLAY.bat`** — otomatis membuka `http://localhost:8000` di browser.
-
-### Lewat Terminal
+- Double-click **`PLAY.bat`**, atau:
 ```powershell
-cd "D:\Coba Antigravity\Web Racing Game"
 python server.py 8000
 ```
 Lalu buka `http://127.0.0.1:8000`.
 
-## Upgrade Grafis & Fitur Baru
-- **Three.js 0.188 Local Vendor** (zero CDN, zero `.glb`/`.hdr` download)
-- **Custom GLSL Sky Dome**: gradasi atmosfer cerah, piringan matahari, halo scattering, dan awan bergerak
-- **Procedural PBR Textures**: aspal tarmac + jalur ban + roughness map, rumput bergaris stadion, beton panel, garis start checkered, dan papan tikungan chevron
-- **Sculpted GT Supercars**: bodi aerodinamis, strip livery, kaca kokpit reflektif, sayap GT belakang, knalpot ganda, lampu rem dinamis, velg multi-spoke yang berputar & berbelok
-- **VFX & Juice**: bayangan kontak halus, tire skidmarks permanen sementara (pooled `InstancedMesh`), asap drift, percikan api tabrakan guardrail, dynamic FOV widening, dan guncangan kamera
-- **Start/Finish Gantry**: lampu LED 5-titik sinkron dengan countdown + tribun penonton + balon udara di atas sky-deck Level 3
-- **Procedural Web Audio**: suara mesin RPM 5-gigi, decit ban saat drift, suara angin kecepatan tinggi, beep countdown, checkpoint/lap/finish chime, & benturan
-- **Minimap 3 Tingkat**: berwarna sesuai elevasi (L1 hijau, L2 kuning/oranye, L3 merah-coral) + checkpoint aktif
-- **Auto Fallback Canvas 2D**: tetap jalan mulus jika WebGL tidak tersedia atau context lost
-- **Multi-Input**: Keyboard (`WASD`/Arrow/`SPACE`/`R`/`C`/`M`/`ESC`), Touchscreen, & Gamepad API
-
 ## Kontrol
-- `W` / `Panah Atas`: Gas
-- `S` / `Panah Bawah`: Rem / Mundur
-- `A` / `D` atau `Panah Kiri/Kanan`: Belok
-- `SPACE`: Handbrake / Drift
-- `R`: Reset ke checkpoint terakhir (sesuai ketinggian tingkat)
+- `W/S` atau Panah Atas/Bawah: Gas / Rem-Mundur
+- `A/D` atau Panah Kiri/Kanan: Belok
+- `SHIFT` / `N`: **NOS Boost**
+- `SPACE`: Handbrake / Drift (+isi NOS lebih cepat)
+- `R`: Reset ke checkpoint terakhir
 - `C`: Ganti kamera (`CHASE` / `WIDE` / `HOOD`)
 - `M`: Mute / Unmute audio
 - `ESC`: Pause

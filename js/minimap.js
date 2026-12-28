@@ -1,4 +1,4 @@
-// minimap.js - Elevation-aware 3-tier circuit minimap (Canvas 2D)
+// minimap.js - Elevation-aware multi-map minimap (Canvas 2D)
 
 import * as C from './config.js';
 
@@ -6,7 +6,6 @@ export class Minimap {
   constructor(canvas, track) {
     this.canvas = canvas;
     this.ctx = canvas ? canvas.getContext('2d') : null;
-    this.track = track;
     this.size = 156;
     if (canvas) {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -14,15 +13,14 @@ export class Minimap {
       canvas.height = this.size * dpr;
       this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
-    this._setupBounds();
+    this.setTrack(track);
   }
 
-  _setupBounds() {
-    const b = this.track.bounds;
+  setTrack(track) {
+    this.track = track;
+    const b = track.bounds;
     const pad = 42;
-    const spanX = b.maxX - b.minX + pad * 2;
-    const spanZ = b.maxZ - b.minZ + pad * 2;
-    const span = Math.max(spanX, spanZ);
+    const span = Math.max(b.maxX - b.minX + pad * 2, b.maxZ - b.minZ + pad * 2);
     this.scale = (this.size - 16) / span;
     this.cx = (b.minX + b.maxX) / 2;
     this.cz = (b.minZ + b.maxZ) / 2;
@@ -37,14 +35,11 @@ export class Minimap {
 
   draw(cars, nextCpIdx, racing) {
     const ctx = this.ctx;
-    if (!ctx) return;
+    if (!ctx || !this.track) return;
     const tr = this.track;
-
     ctx.clearRect(0, 0, this.size, this.size);
 
-    // Draw ordered by altitude so overpasses clearly overlap ground roads
     const segOrder = Array.from({ length: tr.N }, (_, i) => i).sort((a, b) => tr.ys[a] - tr.ys[b]);
-
     ctx.lineCap = 'round';
     for (const i of segOrder) {
       const j = (i + 1) % tr.N;
@@ -67,17 +62,15 @@ export class Minimap {
       ctx.stroke();
     }
 
-    // Start / Finish bar
     const [sx, sy] = this._map(tr.points[0][0], tr.points[0][1]);
     ctx.fillStyle = '#ffffff';
     ctx.strokeStyle = '#111827';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.arc(sx, sy, 4.2, 0, Math.PI * 2);
+    ctx.arc(sx, sy, 4.0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    // Next active checkpoint pulsing cyan dot
     if (racing && nextCpIdx < tr.checkpoints.length) {
       const ci = tr.checkpoints[nextCpIdx];
       const [px, py] = this._map(tr.points[ci][0], tr.points[ci][1]);
@@ -85,20 +78,19 @@ export class Minimap {
       ctx.strokeStyle = '#0c4a6e';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.arc(px, py, 4.5, 0, Math.PI * 2);
+      ctx.arc(px, py, 4.4, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }
 
-    // Racers (draw AI first, player on top)
     const ordered = [...cars].sort((a, b) => (a.isPlayer ? 1 : b.isPlayer ? -1 : 0));
     for (const car of ordered) {
       const [mx, my] = this._map(car.px, car.pz);
       ctx.fillStyle = '#' + car.color.toString(16).padStart(6, '0');
       ctx.strokeStyle = car.isPlayer ? '#111827' : '#ffffff';
-      ctx.lineWidth = car.isPlayer ? 2.0 : 1.3;
+      ctx.lineWidth = car.isPlayer ? 2.0 : 1.1;
       ctx.beginPath();
-      ctx.arc(mx, my, car.isPlayer ? 5.2 : 3.7, 0, Math.PI * 2);
+      ctx.arc(mx, my, car.isPlayer ? 5.0 : 3.3, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }

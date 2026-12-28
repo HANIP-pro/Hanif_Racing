@@ -1,6 +1,4 @@
-// physics_car.js - Exact Car, AICar, AggressiveRacer (VIPER), TacticalRacer (NAVI)
-// Ported faithfully from Python car.py, ai_racer_aggressive.py, ai_racer_tactical.py.
-// Runs in the original Ursina coordinate convention (x, y, z, heading) for 1:1 parity.
+// physics_car.js - v2: Car physics + NOS Boost + 7 AI NPCs + Easy/Medium/Hard difficulty
 
 import * as C from './config.js';
 
@@ -33,7 +31,7 @@ export class CarPhysics {
     this.leanDeg = 0;
     this.yawRate = 0;
 
-    // Telemetry for VFX & audio
+    // Telemetry & NOS Boost
     this.throttleCmd = 0;
     this.brakeCmd = 0;
     this.handbrakeCmd = false;
@@ -42,6 +40,10 @@ export class CarPhysics {
     this.isWrongWay = false;
     this.wrongWayTimer = 0;
     this.onKerb = false;
+
+    this.nos = C.NOS_MAX;
+    this.nosActive = false;
+    this.nosVisual = 0; // smooth 0..1 for flames / FOV / speedlines
 
     this.placeAtIndex(track.startIndex, 0);
   }
@@ -63,6 +65,9 @@ export class CarPhysics {
     this.isWrongWay = false;
     this.wrongWayTimer = 0;
     this.lastHit = 0;
+    this.nos = C.NOS_MAX;
+    this.nosActive = false;
+    this.nosVisual = 0;
 
     this.hint = this.track.wrapIdx(idx);
     const q = this.track.query(this.px, this.pz, this.hint);
@@ -80,13 +85,37 @@ export class CarPhysics {
     return this.speed * 3.6;
   }
 
-  updatePhysics(dt, throttle, brake, steerIn, handbrake, controllable = true) {
+  updatePhysics(dt, throttle, brake, steerIn, handbrake, controllable = true, boost = false) {
     const track = this.track;
     const ctrl = controllable;
 
     this.throttleCmd = ctrl ? throttle : 0;
     this.brakeCmd = ctrl ? brake : 0;
     this.handbrakeCmd = ctrl && handbrake;
+
+    // NOS boost state machine
+    if (ctrl && boost && throttle > 0) {
+      if (this.nosActive && this.nos > 0.2) {
+        this.nosActive = true;
+      } else if (!this.nosActive && this.nos >= C.NOS_MIN_START) {
+        this.nosActive = true;
+      } else {
+        this.nosActive = false;
+      }
+    } else {
+      this.nosActive = false;
+    }
+
+    if (this.nosActive) {
+      this.nos = Math.max(0, this.nos - C.NOS_DRAIN_RATE * dt);
+      if (this.nos <= 0.1) this.nosActive = false;
+    } else if (ctrl && this.vf > 6.0) {
+      const recharge = C.NOS_PASSIVE_RECHARGE + this.driftIntensity * C.NOS_DRIFT_RECHARGE;
+      this.nos = Math.min(C.NOS_MAX, this.nos + recharge * dt);
+    }
+
+    const nosTarget = this.nosActive ? 1.0 : 0.0;
+    this.nosVisual += (nosTarget - this.nosVisual) * Math.min(1, 14 * dt);
 
     // Steering
     const target = ctrl ? steerIn : 0.0;
@@ -115,19 +144,22 @@ export class CarPhysics {
     vf = this.vx * fx + this.vz * fz;
     let vl = this.vx * rx + this.vz * rz;
 
-    // Slope gravity along car's forward axis
+    // Slope gravity along forward axis
     const [tx, tz] = track.tangents[this.hint];
     const sf = this.slope * (tx * fx + tz * fz);
     vf -= ((C.CAR_GRAVITY * sf) / Math.sqrt(1.0 + sf * sf)) * dt;
 
-    // Longitudinal acceleration / braking
+    // Longitudinal acceleration / braking / NOS
+    const activeMaxSpeed = this.nosActive ? C.CAR_MAX_SPEED * C.NOS_TOP_SPEED_MULT : C.CAR_MAX_SPEED;
+    const activeAccel = this.nosActive ? C.CAR_ACCEL * C.NOS_ACCEL_MULT : C.CAR_ACCEL;
+
     this.isBraking = false;
     if (!ctrl) {
       vf = C.moveToward(vf, 0.0, C.CAR_BRAKE * dt);
     } else {
       if (throttle > 0) {
         if (vf >= -0.5) {
-          vf += C.CAR_ACCEL * throttle * (1.0 - Math.max(vf, 0.0) / C.CAR_MAX_SPEED) * dt;
+          vf += activeAccel * throttle * (1.0 - Math.max(vf, 0.0) / activeMaxSpeed) * dt;
         } else {
           vf += C.CAR_BRAKE * dt;
           this.isBraking = true;
@@ -151,7 +183,13 @@ export class CarPhysics {
         vf *= Math.max(0.0, 1.0 - C.KERB_DRAG * dt);
       }
     }
-    vf = C.clamp(vf, -C.CAR_MAX_REVERSE, C.CAR_MAX_SPEED * C.CAR_MAX_OVERSPEED);
+    const cap = C.CAR_MAX_SPEED * (this.nosActive ? C.NOS_TOP_SPEED_MULT : C.CAR_MAX_OVERSPEED);
+    // Gentle decay when releasing NOS above normal top speed
+    if (!this.nosActive && vf > C.CAR_MAX_SPEED * C.CAR_MAX_OVERSPEED) {
+      vf = C.moveToward(vf, C.CAR_MAX_SPEED * C.CAR_MAX_OVERSPEED, 14.0 * dt);
+    } else {
+      vf = C.clamp(vf, -C.CAR_MAX_REVERSE, cap);
+    }
 
     // Lateral grip (drift)
     let grip = handbrake && ctrl ? C.CAR_GRIP_HANDBRAKE : C.CAR_GRIP;
@@ -166,7 +204,7 @@ export class CarPhysics {
     this.vx = vf * fx + vl * rx;
     this.vz = vf * fz + vl * rz;
 
-    // Drift intensity for smoke/skidmarks/audio
+    // Drift intensity for smoke/skidmarks/audio/NOS recharge
     const slip = Math.abs(vl);
     const targetDrift =
       spd > 8.0 && (slip > 2.8 || (handbrake && ctrl && spd > 10.0))
@@ -174,7 +212,7 @@ export class CarPhysics {
         : 0;
     this.driftIntensity += (targetDrift - this.driftIntensity) * Math.min(1, 10 * dt);
 
-    // Wrong way detection (for player HUD cue)
+    // Wrong way detection
     const dotDir = tx * fx + tz * fz;
     if (dotDir < -0.35 && vf > 2.0 && ctrl) {
       this.wrongWayTimer += dt;
@@ -188,7 +226,7 @@ export class CarPhysics {
     this.px += this.vx * dt;
     this.pz += this.vz * dt;
 
-    // Guardrail collision (works on all tiers via hint)
+    // Guardrail collision
     let q = track.query(this.px, this.pz, this.hint);
     const limit = C.WALL_OFFSET - C.CAR_RADIUS;
     this.lastHit = 0.0;
@@ -218,12 +256,10 @@ export class CarPhysics {
     this.lateral = q.lateral;
     this.hint = track.wrapIdx(q.progress);
 
-    // Sample road surface elevation & pitch/roll
     this._sampleSurface(dt, false);
 
-    // Wheel spin & body lean
     this.wheelSpin = (this.wheelSpin + (vf * dt) / C.WHEEL_RADIUS) % (Math.PI * 2);
-    const targetLean = C.clamp(((yawRate * Math.PI) / 180) * vf * 0.14, -5.0, 5.0);
+    const targetLean = C.clamp(((yawRate * Math.PI) / 180) * vf * 0.14, -5.2, 5.2);
     this.leanDeg += (targetLean - this.leanDeg) * Math.min(1.0, 8.0 * dt);
   }
 
@@ -261,12 +297,14 @@ export class CarPhysics {
 }
 
 export class AICarPhysics extends CarPhysics {
-  constructor(track, color, label, stripeColor) {
+  constructor(track, color, label, stripeColor, diffKey = C.DEFAULT_DIFFICULTY) {
     super(track, color, label, stripeColor, false);
+    this.diffKey = diffKey;
+    this.diff = C.DIFFICULTIES[diffKey] || C.DIFFICULTIES[C.DEFAULT_DIFFICULTY];
     this.rivals = [];
     this.playerRef = null;
     this.spacing = track.spacing;
-    this.maxLat = C.HALF_TRACK - 3.5;
+    this.maxLat = C.HALF_TRACK - 3.6;
     this.stuckTimer = 0;
   }
 
@@ -298,7 +336,7 @@ export class AICarPhysics extends CarPhysics {
     return [throttle, brake];
   }
 
-  rivalAhead(maxGap, latWindow, levelTol = 4.0) {
+  rivalAhead(maxGap, latWindow, levelTol = 4.5) {
     let best = null;
     let bestGap = maxGap;
     for (const r of this.rivals) {
@@ -320,9 +358,7 @@ export class AICarPhysics extends CarPhysics {
     const tr = this.track;
     const N = tr.N;
     const pts = [];
-    for (let i = 0; i < N; i++) {
-      pts.push(tr.waypoint(i, line[i]));
-    }
+    for (let i = 0; i < N; i++) pts.push(tr.waypoint(i, line[i]));
     const prof = new Array(N);
     for (let i = 0; i < N; i++) {
       const a = pts[(i - 2 + N) % N];
@@ -349,16 +385,16 @@ export class AICarPhysics extends CarPhysics {
   }
 
   decide(_dt) {
-    return [0, 0, 0, false];
+    return [0, 0, 0, false, false];
   }
 
   updateAI(dt, active = true) {
     if (!active) {
-      this.updatePhysics(dt, 0, 0, 0, false, false);
+      this.updatePhysics(dt, 0, 0, 0, false, false, false);
       return;
     }
-    const [throttle, brake, steer, hb] = this.decide(dt);
-    this.updatePhysics(dt, throttle, brake, steer, hb, true);
+    const [throttle, brake, steer, hb, boost] = this.decide(dt);
+    this.updatePhysics(dt, throttle, brake, steer, hb, true, Boolean(boost));
 
     if (this.speed < 2.5) {
       this.stuckTimer += dt;
@@ -372,17 +408,16 @@ export class AICarPhysics extends CarPhysics {
 }
 
 export class AggressiveRacer extends AICarPhysics {
-  constructor(track) {
-    const P = C.AI_AGGR;
-    super(track, P.color, P.label, P.stripe);
-    this.P = P;
+  constructor(track, spec, diffKey) {
+    super(track, spec.color, spec.label, spec.stripe, diffKey);
+    this.P = spec;
     this.line = this._buildRacingLine();
     this.profile = this.makeSpeedProfile(
       this.line,
-      P.top_speed,
-      P.lat_accel,
-      P.brake_decel,
-      P.high_level_factor
+      spec.top_speed * this.diff.speedMult,
+      spec.lat_accel * this.diff.latMult,
+      spec.brake_decel * this.diff.brakeMult,
+      spec.high_level_factor
     );
     this.otOffset = 0;
     this.overtaking = false;
@@ -394,11 +429,12 @@ export class AggressiveRacer extends AICarPhysics {
     const N = tr.N;
     const W = P.line_window;
     const S = P.line_smooth;
+    const bias = P.lane_bias || 0;
     const raw = new Array(N);
     for (let i = 0; i < N; i++) {
       let sum = 0;
       for (let k = -W; k <= W; k++) sum += tr.getCurvatureAt(i + k);
-      raw[i] = C.clamp((sum / (2 * W + 1)) * P.line_gain, -P.max_line_offset, P.max_line_offset);
+      raw[i] = C.clamp((sum / (2 * W + 1)) * P.line_gain + bias, -P.max_line_offset, P.max_line_offset);
     }
     const out = new Array(N);
     for (let i = 0; i < N; i++) {
@@ -442,32 +478,32 @@ export class AggressiveRacer extends AICarPhysics {
     const ahead = (i + 1 + Math.floor((v * P.speed_anticipate) / this.spacing)) % N;
     let target = Math.min(this.profile[i], this.profile[ahead]);
     const [blocker] = this.rivalAhead(P.follow_dist, P.follow_lat);
-    if (blocker !== null && !this.overtaking) {
-      target *= P.follow_slow;
-    }
+    if (blocker !== null && !this.overtaking) target *= P.follow_slow;
+
     const [throttle, brake] = AICarPhysics.pedalsForSpeed(
-      target,
-      v,
-      P.brake_tol,
-      P.throttle_gain,
-      P.brake_gain
+      target, v, P.brake_tol, P.throttle_gain, P.brake_gain
     );
-    return [throttle, brake, steer, false];
+
+    // Hard/Medium AI fires NOS on straightaways!
+    const straight = Math.abs(tr.getCurvatureAt(i)) < 0.005 && Math.abs(tr.getCurvatureAt(ahead)) < 0.005;
+    const useNos = this.diffKey !== 'easy' && straight && throttle > 0.85 && this.nos > 55 && Math.abs(this.steer) < 0.18;
+
+    return [throttle, brake, steer, false, useNos];
   }
 }
 
 export class TacticalRacer extends AICarPhysics {
-  constructor(track) {
-    const P = C.AI_TACT;
-    super(track, P.color, P.label, P.stripe);
-    this.P = P;
-    this.line = new Array(track.N).fill(0.0);
+  constructor(track, spec, diffKey) {
+    super(track, spec.color, spec.label, spec.stripe, diffKey);
+    this.P = spec;
+    const bias = spec.lane_bias || 0;
+    this.line = new Array(track.N).fill(bias);
     this.profile = this.makeSpeedProfile(
       this.line,
-      P.top_speed,
-      P.lat_accel,
-      P.brake_decel,
-      P.high_level_factor
+      spec.top_speed * this.diff.speedMult,
+      spec.lat_accel * this.diff.latMult,
+      spec.brake_decel * this.diff.brakeMult,
+      spec.high_level_factor
     );
     this.rb = 1.0;
     this._brakeCmd = 0.0;
@@ -479,10 +515,10 @@ export class TacticalRacer extends AICarPhysics {
     if (!ref) return 1.0;
     const gap = (ref.unwrapped - this.unwrapped) * this.spacing;
     if (gap > P.rb_dead_ahead) {
-      return 1.0 + Math.min(P.rb_max_boost, (gap - P.rb_dead_ahead) * P.rb_gain);
+      return 1.0 + Math.min(this.diff.rbBoostMax, (gap - P.rb_dead_ahead) * P.rb_gain);
     }
     if (gap < -P.rb_dead_behind) {
-      return 1.0 - Math.min(P.rb_max_slow, (-gap - P.rb_dead_behind) * P.rb_gain);
+      return 1.0 - Math.min(this.diff.rbSlowMax, (-gap - P.rb_dead_behind) * P.rb_gain);
     }
     return 1.0;
   }
@@ -507,11 +543,7 @@ export class TacticalRacer extends AICarPhysics {
     if (blocker !== null) target *= P.follow_slow;
 
     let [throttle, brake] = AICarPhysics.pedalsForSpeed(
-      target,
-      v,
-      P.brake_tol,
-      P.throttle_gain,
-      P.brake_gain
+      target, v, P.brake_tol, P.throttle_gain, P.brake_gain
     );
     if (throttle > 0.0) {
       this._brakeCmd = 0.0;
@@ -519,6 +551,14 @@ export class TacticalRacer extends AICarPhysics {
       this._brakeCmd += (brake - this._brakeCmd) * Math.min(1.0, P.brake_smooth * dt);
       brake = this._brakeCmd;
     }
-    return [throttle, brake, steer, false];
+
+    const useNos = this.diffKey === 'hard' && Math.abs(tr.getCurvatureAt(i)) < 0.004 && throttle > 0.9 && this.nos > 65;
+    return [throttle, brake, steer, false, useNos];
   }
+}
+
+export function createAIRacer(track, spec, diffKey) {
+  return spec.type === 'tactical'
+    ? new TacticalRacer(track, spec, diffKey)
+    : new AggressiveRacer(track, spec, diffKey);
 }

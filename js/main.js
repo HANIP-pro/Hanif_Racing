@@ -1,10 +1,8 @@
-// main.js - Complete Web Racing Game controller
-// Exact 3-tier vertical race simulation ported from Python racing_game/main.py
-// with upgraded Three.js 3D graphics, automatic Canvas 2D fallback, Web Audio, & adaptive quality.
+// main.js - v2 controller: 3 Maps, 8 Cars (7 AI NPCs), Easy/Medium/Hard, NOS Boost
 
 import * as C from './config.js';
 import { TrackData } from './track_data.js';
-import { CarPhysics, AggressiveRacer, TacticalRacer } from './physics_car.js';
+import { CarPhysics, createAIRacer } from './physics_car.js';
 import { SoundEngine } from './audio.js';
 import { InputManager } from './input.js';
 import { Minimap } from './minimap.js';
@@ -44,9 +42,7 @@ class RaceEntry {
   syncUnwrapped() {
     const N = this.track.N;
     let p = this.car.progress;
-    if (this.lapsDone === 0 && this.nextCp === 0 && p > 0.75 * N) {
-      p -= N;
-    }
+    if (this.lapsDone === 0 && this.nextCp === 0 && p > 0.75 * N) p -= N;
     this.car.unwrapped = this.lapsDone * N + p;
   }
 
@@ -59,38 +55,27 @@ class RaceEntry {
 
 class RacingGameApp {
   constructor() {
-    this.track = new TrackData();
     this.audio = new SoundEngine();
     this.input = new InputManager();
 
     this.glCanvas = document.getElementById('game-canvas');
     this.fallbackCanvas = document.getElementById('fallback-canvas');
-    this.minimap = new Minimap(document.getElementById('minimap-canvas'), this.track);
 
-    // Core simulation entities (identical to Python main.py)
-    this.player = new CarPhysics(this.track, C.PLAYER_COLOR, C.PLAYER_LABEL, C.PLAYER_STRIPE, true);
-    this.viper = new AggressiveRacer(this.track);
-    this.navi = new TacticalRacer(this.track);
+    this.mapId = localStorage.getItem('wrg_map') || C.DEFAULT_MAP_ID;
+    if (!C.MAPS[this.mapId]) this.mapId = C.DEFAULT_MAP_ID;
 
-    this.entries = [
-      new RaceEntry(this.track, this.player, C.PLAYER_LABEL, C.PLAYER_HEX, true, C.GRID_SLOTS[0]),
-      new RaceEntry(this.track, this.viper, C.AI_AGGR.label, C.AI_AGGR.hex, false, C.GRID_SLOTS[1]),
-      new RaceEntry(this.track, this.navi, C.AI_TACT.label, C.AI_TACT.hex, false, C.GRID_SLOTS[2]),
-    ];
-    this.playerEntry = this.entries[0];
+    this.difficulty = localStorage.getItem('wrg_diff') || C.DEFAULT_DIFFICULTY;
+    if (!C.DIFFICULTIES[this.difficulty]) this.difficulty = C.DEFAULT_DIFFICULTY;
 
-    const allCars = this.entries.map((e) => e.car);
-    this.viper.setRivals(allCars, this.player);
-    this.navi.setRivals(allCars, this.player);
-
-    // Detect conservative default quality on small/mobile devices
-    const isNarrow = window.innerWidth < 720;
-    this.quality = isNarrow ? 'low' : 'auto';
+    this.quality = window.innerWidth < 720 ? 'low' : 'auto';
     this.use2DFallback = false;
     this.r3d = null;
+
+    this.track = new TrackData(this.mapId);
+    this.minimap = new Minimap(document.getElementById('minimap-canvas'), this.track);
     this.r2d = new RacingRenderer2D(this.fallbackCanvas, this.track);
 
-    this.state = 'title'; // title | countdown | racing | finished
+    this.state = 'title';
     this.paused = false;
     this.countdownLeft = C.COUNTDOWN_SECONDS;
     this.lastCount = null;
@@ -98,25 +83,41 @@ class RacingGameApp {
     this.timerAcc = 0;
     this.hudCache = {};
 
+    this._buildRaceGrid();
     this._cacheDOM();
     this._bindUI();
+    this._syncSelectionButtons();
     this._initRenderer3D();
-    this._resetPositions();
 
     this.lastFrameTime = performance.now();
-    this.fpsAccum = 0;
-    this.fpsFrames = 0;
-    this.rafId = null;
-
     window.addEventListener('resize', () => this._onResize());
     document.addEventListener('visibilitychange', () => {
       this.lastFrameTime = performance.now();
     });
 
     this.input.onAction = (act) => this._handleAction(act);
-    this._updateQualityButtons();
     this._syncScreens();
     this._loop(performance.now());
+  }
+
+  _buildRaceGrid() {
+    this.player = new CarPhysics(this.track, C.PLAYER_COLOR, C.PLAYER_LABEL, C.PLAYER_STRIPE, true);
+    this.entries = [
+      new RaceEntry(this.track, this.player, C.PLAYER_LABEL, C.PLAYER_HEX, true, C.GRID_SLOTS[0]),
+    ];
+
+    C.AI_ROSTER.forEach((spec, idx) => {
+      const ai = createAIRacer(this.track, spec, this.difficulty);
+      const slot = C.GRID_SLOTS[idx + 1] || [-12 - idx * 3, (idx % 2 === 0 ? -5.2 : 5.2)];
+      this.entries.push(new RaceEntry(this.track, ai, spec.label, spec.hex, false, slot));
+    });
+
+    this.playerEntry = this.entries[0];
+    const allCars = this.entries.map((e) => e.car);
+    for (let i = 1; i < this.entries.length; i++) {
+      this.entries[i].car.setRivals(allCars, this.player);
+    }
+    this.hudCache = {};
   }
 
   _cacheDOM() {
@@ -128,13 +129,19 @@ class RacingGameApp {
       btnPlay: document.getElementById('btn-play'),
       btnResume: document.getElementById('btn-resume'),
       btnRestartPause: document.getElementById('btn-restart-pause'),
+      btnMenuPause: document.getElementById('btn-menu-pause'),
       btnRestartFinish: document.getElementById('btn-restart-finish'),
+      btnMenuFinish: document.getElementById('btn-menu-finish'),
       btnPauseHud: document.getElementById('btn-pause-hud'),
       btnResetHud: document.getElementById('btn-reset-hud'),
       btnCamHud: document.getElementById('btn-cam-hud'),
       btnMuteHud: document.getElementById('btn-mute-hud'),
       btnFullscreen: document.getElementById('btn-fullscreen'),
       qualityBtns: [...document.querySelectorAll('[data-quality]')],
+      mapBtns: [...document.querySelectorAll('[data-map]')],
+      diffBtns: [...document.querySelectorAll('[data-diff]')],
+      diffHudBadge: document.getElementById('hud-diff-badge'),
+      mapHudName: document.getElementById('hud-map-name'),
       lapVal: document.getElementById('hud-lap'),
       cpVal: document.getElementById('hud-cp'),
       posVal: document.getElementById('hud-pos'),
@@ -146,6 +153,10 @@ class RacingGameApp {
       speedVal: document.getElementById('hud-speed'),
       speedArc: document.getElementById('hud-speed-arc'),
       speedBar: document.getElementById('hud-speed-bar'),
+      nosFill: document.getElementById('hud-nos-fill'),
+      nosVal: document.getElementById('hud-nos-val'),
+      nosBadge: document.getElementById('nos-badge'),
+      nosSpeedLines: document.getElementById('nos-speed-lines'),
       driftBadge: document.getElementById('drift-badge'),
       wrongWayBadge: document.getElementById('wrong-way-badge'),
       centerMsg: document.getElementById('center-msg'),
@@ -164,17 +175,16 @@ class RacingGameApp {
     });
     this.dom.btnResume?.addEventListener('click', () => this.togglePause(false));
     this.dom.btnRestartPause?.addEventListener('click', () => this.startRace());
+    this.dom.btnMenuPause?.addEventListener('click', () => this.goToMenu());
     this.dom.btnRestartFinish?.addEventListener('click', () => this.startRace());
+    this.dom.btnMenuFinish?.addEventListener('click', () => this.goToMenu());
     this.dom.btnPauseHud?.addEventListener('click', () => this.togglePause());
     this.dom.btnResetHud?.addEventListener('click', () => this.resetCar());
     this.dom.btnCamHud?.addEventListener('click', () => this.cycleCamera());
     this.dom.btnMuteHud?.addEventListener('click', () => this.toggleMute());
     this.dom.btnFullscreen?.addEventListener('click', () => {
-      if (!document.fullscreenElement) {
-        document.documentElement.requestFullscreen?.().catch(() => {});
-      } else {
-        document.exitFullscreen?.().catch(() => {});
-      }
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+      else document.exitFullscreen?.().catch(() => {});
     });
 
     for (const btn of this.dom.qualityBtns) {
@@ -182,18 +192,58 @@ class RacingGameApp {
         const q = btn.dataset.quality;
         if (q && q !== this.quality) {
           this.quality = q;
-          this._updateQualityButtons();
+          this._syncSelectionButtons();
           this._initRenderer3D();
         }
       });
     }
 
-    // Bind unified multi-touch buttons
+    for (const btn of this.dom.mapBtns) {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.map;
+        if (id && id !== this.mapId && C.MAPS[id]) {
+          this.mapId = id;
+          localStorage.setItem('wrg_map', id);
+          this._rebuildMapAndGrid();
+        }
+      });
+    }
+
+    for (const btn of this.dom.diffBtns) {
+      btn.addEventListener('click', () => {
+        const d = btn.dataset.diff;
+        if (d && d !== this.difficulty && C.DIFFICULTIES[d]) {
+          this.difficulty = d;
+          localStorage.setItem('wrg_diff', d);
+          this._buildRaceGrid();
+          this._syncSelectionButtons();
+        }
+      });
+    }
+
     this.input.bindTouchButton(document.getElementById('tc-left'), 'left');
     this.input.bindTouchButton(document.getElementById('tc-right'), 'right');
     this.input.bindTouchButton(document.getElementById('tc-gas'), 'throttle');
     this.input.bindTouchButton(document.getElementById('tc-brake'), 'brake');
     this.input.bindTouchButton(document.getElementById('tc-drift'), 'handbrake', true);
+    this.input.bindTouchButton(document.getElementById('tc-nos'), 'boost', true);
+  }
+
+  _rebuildMapAndGrid() {
+    this.track = new TrackData(this.mapId);
+    this.minimap.setTrack(this.track);
+    this.r2d = new RacingRenderer2D(this.fallbackCanvas, this.track);
+    this._buildRaceGrid();
+    this._syncSelectionButtons();
+    this._initRenderer3D();
+  }
+
+  _syncSelectionButtons() {
+    this.dom.qualityBtns.forEach((b) => b.classList.toggle('active', b.dataset.quality === this.quality));
+    this.dom.mapBtns.forEach((b) => b.classList.toggle('active', b.dataset.map === this.mapId));
+    this.dom.diffBtns.forEach((b) => b.classList.toggle('active', b.dataset.diff === this.difficulty));
+    if (this.dom.diffHudBadge) this.dom.diffHudBadge.textContent = C.DIFFICULTIES[this.difficulty].label;
+    if (this.dom.mapHudName) this.dom.mapHudName.textContent = C.MAPS[this.mapId].shortName;
   }
 
   async _initRenderer3D() {
@@ -201,7 +251,6 @@ class RacingGameApp {
       this.r3d.dispose();
       this.r3d = null;
     }
-
     try {
       const mod = await import('./renderer_3d.js');
       this.r3d = new mod.RacingRenderer3D(this.glCanvas, this.track, this.quality);
@@ -233,15 +282,16 @@ class RacingGameApp {
     if (this.dom.modeBadge) this.dom.modeBadge.textContent = reason;
   }
 
-  _updateQualityButtons() {
-    for (const btn of this.dom.qualityBtns) {
-      btn.classList.toggle('active', btn.dataset.quality === this.quality);
-    }
-  }
-
   _resetPositions() {
     for (const e of this.entries) e.reset();
     if (this.r3d) this.r3d.snapCamera(this.player);
+  }
+
+  goToMenu() {
+    this.state = 'title';
+    this.paused = false;
+    this._resetPositions();
+    this._syncScreens();
   }
 
   startRace() {
@@ -293,14 +343,10 @@ class RacingGameApp {
       if (this.state === 'racing' || this.state === 'countdown') this.togglePause();
     } else if (act === 'reset') {
       if (!this.paused) this.resetCar();
-    } else if (act === 'camera') {
-      this.cycleCamera();
-    } else if (act === 'mute') {
-      this.toggleMute();
-    } else if (act === 'enter') {
-      if (this.state === 'title' || this.state === 'finished' || this.paused) {
-        this.startRace();
-      }
+    } else if (act === 'camera') this.cycleCamera();
+    else if (act === 'mute') this.toggleMute();
+    else if (act === 'enter') {
+      if (this.state === 'title' || this.state === 'finished' || this.paused) this.startRace();
     }
   }
 
@@ -310,6 +356,7 @@ class RacingGameApp {
     this.dom.finishOverlay?.classList.toggle('hidden', this.state !== 'finished');
     this.dom.hud?.classList.toggle('hidden', this.state === 'title');
     this.dom.touchLayer?.classList.toggle('hidden', this.state === 'title' || this.paused || this.state === 'finished');
+    if (this.dom.nosSpeedLines) this.dom.nosSpeedLines.style.opacity = '0';
   }
 
   _showMsg(text, sub = '', seconds = 1.2) {
@@ -384,16 +431,13 @@ class RacingGameApp {
   }
 
   _populateFinish(e, pos) {
-    if (this.dom.finishPos) {
-      this.dom.finishPos.textContent = `POSISI ${pos} / ${this.entries.length}`;
-    }
+    if (this.dom.finishPos) this.dom.finishPos.textContent = `POSISI ${pos} / ${this.entries.length}`;
     if (this.dom.finishSummary) {
-      const rows = e.lapTimes
-        .map((t, i) => `<div class="fin-row"><span>Lap ${i + 1}</span><span>${C.fmtTime(t)}</span></div>`)
-        .join('');
+      const rows = e.lapTimes.map((t, i) => `<div class="fin-row"><span>Lap ${i + 1}</span><span>${C.fmtTime(t)}</span></div>`).join('');
       const total = e.lapTimes.reduce((a, b) => a + b, 0);
       this.dom.finishSummary.innerHTML =
         rows +
+        `<div class="fin-row fin-best"><span>Map / Level</span><span>${C.MAPS[this.mapId].shortName} · ${C.DIFFICULTIES[this.difficulty].label}</span></div>` +
         `<div class="fin-row fin-best"><span>Best Lap</span><span>${C.fmtTime(e.bestLap)}</span></div>` +
         `<div class="fin-row fin-total"><span>Total Waktu</span><span>${C.fmtTime(total)}</span></div>`;
     }
@@ -420,31 +464,22 @@ class RacingGameApp {
     const cars = this.entries.map((e) => e.car);
     for (let a = 0; a < cars.length; a++) {
       for (let b = a + 1; b < cars.length; b++) {
-        const A = cars[a];
-        const B = cars[b];
-        if (Math.abs(A.py - B.py) > 4.0) continue;
-        const dx = B.px - A.px;
-        const dz = B.pz - A.pz;
+        const A = cars[a], B = cars[b];
+        if (Math.abs(A.py - B.py) > 4.2) continue;
+        const dx = B.px - A.px, dz = B.pz - A.pz;
         const d2 = dx * dx + dz * dz;
         if (d2 >= R * R || d2 < 1e-8) continue;
         const d = Math.sqrt(d2);
-        const nx = dx / d;
-        const nz = dz / d;
+        const nx = dx / d, nz = dz / d;
         const push = (R - d) * 0.5;
-        A.px -= nx * push;
-        A.pz -= nz * push;
-        B.px += nx * push;
-        B.pz += nz * push;
+        A.px -= nx * push; A.pz -= nz * push;
+        B.px += nx * push; B.pz += nz * push;
         const rel = (B.vx - A.vx) * nx + (B.vz - A.vz) * nz;
         if (rel < 0) {
           const j = -(1.0 + 0.25) * rel * 0.5;
-          A.vx -= j * nx;
-          A.vz -= j * nz;
-          B.vx += j * nx;
-          B.vz += j * nz;
-          if (A.isPlayer || B.isPlayer) {
-            this.audio.playImpact(Math.abs(rel));
-          }
+          A.vx -= j * nx; A.vz -= j * nz;
+          B.vx += j * nx; B.vz += j * nz;
+          if (A.isPlayer || B.isPlayer) this.audio.playImpact(Math.abs(rel));
         }
       }
     }
@@ -455,15 +490,20 @@ class RacingGameApp {
     const key = ranked.map((e) => e.name).join('|');
     if (this.hudCache.stand !== key && this.dom.standings) {
       this.hudCache.stand = key;
-      this.dom.standings.innerHTML = ranked
-        .map(
-          (e, i) => `
+      // Show top 5 + player if player is lower (keeps HUD compact with 8 cars!)
+      const pIdx = ranked.findIndex((e) => e.isPlayer);
+      const visible = ranked.slice(0, 5);
+      if (pIdx >= 5) visible[4] = ranked[pIdx];
+      this.dom.standings.innerHTML = visible
+        .map((e) => {
+          const rank = ranked.indexOf(e) + 1;
+          return `
           <div class="stand-row ${e.isPlayer ? 'is-player' : ''}">
-            <span class="stand-pos">${i + 1}</span>
+            <span class="stand-pos">${rank}</span>
             <span class="stand-swatch" style="background:${e.hexColor}"></span>
             <span class="stand-name">${e.name}</span>
-          </div>`
-        )
+          </div>`;
+        })
         .join('');
     }
     return ranked;
@@ -473,7 +513,7 @@ class RacingGameApp {
     const pe = this.playerEntry;
     const p = this.player;
     const kmh = Math.round(p.kmh);
-    const ratio = Math.min(1, p.speed / C.CAR_MAX_SPEED);
+    const ratio = Math.min(1, p.speed / (C.CAR_MAX_SPEED * C.NOS_TOP_SPEED_MULT));
     const pos = ranked.indexOf(pe) + 1;
     const level = C.levelForHeight(p.py);
 
@@ -482,53 +522,40 @@ class RacingGameApp {
       this.dom.speedVal.textContent = String(kmh);
     }
 
-    // Arc tachometer stroke (circumference ~236)
     if (this.dom.speedArc) {
       const arcLen = 220;
       this.dom.speedArc.style.strokeDashoffset = String(arcLen * (1 - ratio));
-      this.dom.speedArc.style.stroke = ratio < 0.55 ? '#22c55e' : ratio < 0.82 ? '#f59e0b' : '#ef4444';
+      this.dom.speedArc.style.stroke = p.nosActive ? '#06b6d4' : ratio < 0.55 ? '#22c55e' : ratio < 0.8 ? '#f59e0b' : '#ef4444';
     }
     if (this.dom.speedBar) {
       this.dom.speedBar.style.width = `${Math.round(ratio * 100)}%`;
-      this.dom.speedBar.style.background =
-        ratio < 0.55 ? '#22c55e' : ratio < 0.82 ? '#f59e0b' : '#ef4444';
+      this.dom.speedBar.style.background = p.nosActive ? '#06b6d4' : ratio < 0.55 ? '#22c55e' : ratio < 0.8 ? '#f59e0b' : '#ef4444';
+    }
+
+    // NOS gauge + radial speed lines
+    const nosPct = Math.round(p.nos);
+    if (this.dom.nosFill) this.dom.nosFill.style.width = `${nosPct}%`;
+    if (this.dom.nosVal) this.dom.nosVal.textContent = `${nosPct}%`;
+    if (this.dom.nosBadge) this.dom.nosBadge.classList.toggle('show', p.nosActive && this.state === 'racing');
+    if (this.dom.nosSpeedLines) {
+      this.dom.nosSpeedLines.style.opacity = this.state === 'racing' && !this.paused ? String((p.nosVisual * 0.85).toFixed(2)) : '0';
     }
 
     const lapStr = `${Math.min(pe.lap, C.TOTAL_LAPS)} / ${C.TOTAL_LAPS}`;
-    if (this.hudCache.lap !== lapStr && this.dom.lapVal) {
-      this.hudCache.lap = lapStr;
-      this.dom.lapVal.textContent = lapStr;
-    }
-
+    if (this.hudCache.lap !== lapStr && this.dom.lapVal) { this.hudCache.lap = lapStr; this.dom.lapVal.textContent = lapStr; }
     const cpStr = `${pe.nextCp} / ${this.track.checkpoints.length}`;
-    if (this.hudCache.cp !== cpStr && this.dom.cpVal) {
-      this.hudCache.cp = cpStr;
-      this.dom.cpVal.textContent = cpStr;
-    }
-
+    if (this.hudCache.cp !== cpStr && this.dom.cpVal) { this.hudCache.cp = cpStr; this.dom.cpVal.textContent = cpStr; }
     const posStr = `${pos}/${this.entries.length}`;
-    if (this.hudCache.pos !== posStr && this.dom.posVal) {
-      this.hudCache.pos = posStr;
-      this.dom.posVal.textContent = posStr;
-    }
+    if (this.hudCache.pos !== posStr && this.dom.posVal) { this.hudCache.pos = posStr; this.dom.posVal.textContent = posStr; }
 
     if (this.hudCache.level !== level) {
       this.hudCache.level = level;
-      this.dom.tierPills.forEach((pill) => {
-        pill.classList.toggle('active', Number(pill.dataset.tier) === level);
-      });
+      this.dom.tierPills.forEach((pill) => pill.classList.toggle('active', Number(pill.dataset.tier) === level));
     }
     const altStr = `${Math.round(p.py)} m`;
-    if (this.hudCache.alt !== altStr && this.dom.altVal) {
-      this.hudCache.alt = altStr;
-      this.dom.altVal.textContent = altStr;
-    }
-
+    if (this.hudCache.alt !== altStr && this.dom.altVal) { this.hudCache.alt = altStr; this.dom.altVal.textContent = altStr; }
     const bestStr = C.fmtTime(pe.bestLap);
-    if (this.hudCache.best !== bestStr && this.dom.bestVal) {
-      this.hudCache.best = bestStr;
-      this.dom.bestVal.textContent = bestStr;
-    }
+    if (this.hudCache.best !== bestStr && this.dom.bestVal) { this.hudCache.best = bestStr; this.dom.bestVal.textContent = bestStr; }
 
     this.timerAcc += dt;
     if (this.state === 'finished' || this.timerAcc >= 0.04) {
@@ -536,12 +563,8 @@ class RacingGameApp {
       if (this.dom.timeVal) this.dom.timeVal.textContent = C.fmtTime(pe.lapTime);
     }
 
-    if (this.dom.driftBadge) {
-      this.dom.driftBadge.classList.toggle('show', p.driftIntensity > 0.35 && this.state === 'racing');
-    }
-    if (this.dom.wrongWayBadge) {
-      this.dom.wrongWayBadge.classList.toggle('show', p.isWrongWay && this.state === 'racing');
-    }
+    if (this.dom.driftBadge) this.dom.driftBadge.classList.toggle('show', p.driftIntensity > 0.35 && this.state === 'racing');
+    if (this.dom.wrongWayBadge) this.dom.wrongWayBadge.classList.toggle('show', p.isWrongWay && this.state === 'racing');
 
     if (this.msgTimer > 0) {
       this.msgTimer -= dt;
@@ -559,15 +582,11 @@ class RacingGameApp {
 
   _loop(now) {
     this.rafId = requestAnimationFrame((t) => this._loop(t));
-    if (document.hidden) {
-      this.lastFrameTime = now;
-      return;
-    }
+    if (document.hidden) { this.lastFrameTime = now; return; }
 
     const rawDt = (now - this.lastFrameTime) / 1000;
     this.lastFrameTime = now;
     const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
-
     const inp = this.input.poll();
 
     if (!this.paused) {
@@ -588,27 +607,15 @@ class RacingGameApp {
       const racing = this.state === 'racing';
       if (racing) {
         for (const e of this.entries) {
-          if (!e.finished) {
-            e.raceTime += dt;
-            e.lapTime += dt;
-          }
+          if (!e.finished) { e.raceTime += dt; e.lapTime += dt; }
         }
       }
 
       if (this.state !== 'title') {
         const pe = this.playerEntry;
-        this.player.updatePhysics(
-          dt,
-          inp.throttle,
-          inp.brake,
-          inp.steer,
-          inp.handbrake,
-          racing && !pe.finished
-        );
+        this.player.updatePhysics(dt, inp.throttle, inp.brake, inp.steer, inp.handbrake, racing && !pe.finished, inp.boost);
         if (this.player.lastHit > 6.0) this.audio.playImpact(this.player.lastHit);
-        for (const e of this.entries.slice(1)) {
-          e.car.updateAI(dt, racing && !e.finished);
-        }
+        for (const e of this.entries.slice(1)) e.car.updateAI(dt, racing && !e.finished);
         this._resolveCollisions();
         for (const e of this.entries) this._advanceEntry(e, racing);
       }
@@ -619,15 +626,15 @@ class RacingGameApp {
         this.minimap.draw(this.entries.map((e) => e.car), this.playerEntry.nextCp, racing);
       }
 
-      // Continuous Web Audio engine/drift sound
       this.audio.updateContinuous(
         Math.min(1, this.player.speed / C.CAR_MAX_SPEED),
         inp.throttle,
         this.player.driftIntensity,
+        this.player.nosVisual,
         racing && !this.paused && !this.playerEntry.finished
       );
     } else {
-      this.audio.updateContinuous(0, 0, 0, false);
+      this.audio.updateContinuous(0, 0, 0, 0, false);
     }
 
     const cars = this.entries.map((e) => e.car);

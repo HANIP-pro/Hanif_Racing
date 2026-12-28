@@ -1,15 +1,14 @@
-// input.js - Unified Keyboard + Multi-Touch + Gamepad input controller
-// Follows PRISM Universal Low-End & Multi-Input Law
+// input.js - Unified Keyboard + Multi-Touch + Gamepad input controller (with NOS boost)
 
 export class InputManager {
   constructor() {
     this.keys = new Set();
-    this.touch = { throttle: 0, brake: 0, left: 0, right: 0, handbrake: false };
+    this.touch = { throttle: 0, brake: 0, left: 0, right: 0, handbrake: false, boost: false };
     this._prevPadPause = false;
     this._prevPadCam = false;
     this._prevPadReset = false;
 
-    this.onAction = null; // callback('pause' | 'reset' | 'restart' | 'camera' | 'mute' | 'start')
+    this.onAction = null;
     this._onKeyDown = (e) => this._handleKeyDown(e);
     this._onKeyUp = (e) => this._handleKeyUp(e);
     this._onBlur = () => this.clear();
@@ -30,6 +29,7 @@ export class InputManager {
     this.touch.left = 0;
     this.touch.right = 0;
     this.touch.handbrake = false;
+    this.touch.boost = false;
   }
 
   _handleKeyDown(e) {
@@ -91,15 +91,15 @@ export class InputManager {
       (this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0) -
       (this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? 1 : 0);
     let handbrake = this.keys.has('Space');
+    let boost = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.keys.has('KeyN');
 
-    // Merge multi-touch
     if (this.touch.throttle) throttle = 1;
     if (this.touch.brake) brake = 1;
     const tSteer = this.touch.right - this.touch.left;
     if (tSteer !== 0) steer = tSteer;
     if (this.touch.handbrake) handbrake = true;
+    if (this.touch.boost) boost = true;
 
-    // Merge Gamepad (non-intrusive when idle)
     const pads = navigator.getGamepads?.();
     if (pads) {
       for (const pad of pads) {
@@ -119,6 +119,7 @@ export class InputManager {
         throttle = Math.max(throttle, r2, aBtn);
         brake = Math.max(brake, l2, bBtn);
         if (pad.buttons?.[2]?.pressed || pad.buttons?.[5]?.pressed) handbrake = true;
+        if (pad.buttons?.[4]?.pressed || pad.buttons?.[10]?.pressed) boost = true;
 
         const pNow = Boolean(pad.buttons?.[9]?.pressed);
         if (pNow && !this._prevPadPause && this.onAction) this.onAction('pause');
@@ -135,7 +136,7 @@ export class InputManager {
       }
     }
 
-    return { throttle, brake, steer, handbrake };
+    return { throttle, brake, steer, handbrake, boost };
   }
 
   dispose() {

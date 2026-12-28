@@ -1,5 +1,5 @@
-// track_data.js - Exact 3D centerline spline math & query API
-// Ported faithfully from Python racing_game/track.py (zero renderer dependency)
+// track_data.js - Multi-map 3D centerline spline math & query API
+// Supports Sky Circuit (3-tier), Coastal GP (sunset), and Canyon Touge (dusk)
 
 import * as C from './config.js';
 
@@ -29,9 +29,7 @@ function cr2(p0, p1, p2, p3, u, alpha = 0.5) {
 function hermiteSlopes(vals) {
   const K = vals.length;
   const d = [];
-  for (let k = 0; k < K; k++) {
-    d.push(vals[(k + 1) % K] - vals[k]);
-  }
+  for (let k = 0; k < K; k++) d.push(vals[(k + 1) % K] - vals[k]);
   const m = [];
   for (let k = 0; k < K; k++) {
     const d0 = d[(k - 1 + K) % K];
@@ -53,14 +51,16 @@ function hermite(y0, y1, m0, m1, u) {
 }
 
 export class TrackData {
-  constructor() {
+  constructor(mapId = C.DEFAULT_MAP_ID) {
+    this.mapDef = C.MAPS[mapId] || C.MAPS[C.DEFAULT_MAP_ID];
+    this.mapId = this.mapDef.id;
     this._buildCenterline();
     this._buildCheckpoints();
     this._computeBounds();
   }
 
   _buildCenterline() {
-    const pts = C.TRACK_CONTROL_POINTS;
+    const pts = this.mapDef.controlPoints;
     const K = pts.length;
     const yc = pts.map((p) => p[2]);
     const mc = hermiteSlopes(yc);
@@ -122,7 +122,7 @@ export class TrackData {
       tx /= L;
       tz /= L;
       this.tangents.push([tx, tz]);
-      this.normals.push([tz, -tx]); // right (+lateral)
+      this.normals.push([tz, -tx]);
       this.headings.push((Math.atan2(tx, tz) * 180) / Math.PI);
     }
 
@@ -144,7 +144,6 @@ export class TrackData {
       this.curvature.push(((dh * Math.PI) / 180) / this.spacing);
     }
 
-    // Track elevation tier per sample (1, 2, 3)
     this.levels = ys.map((y) => C.levelForHeight(y));
   }
 
@@ -207,7 +206,8 @@ export class TrackData {
   }
 
   deckBottom(i) {
-    return Math.max(0.0, this.ys[this.wrapIdx(i)] + C.ROAD_LIFT - C.DECK_THICK);
+    const base = this.mapDef.hasWater ? this.mapDef.waterLevel - 0.5 : 0.0;
+    return Math.max(base, this.ys[this.wrapIdx(i)] + C.ROAD_LIFT - C.DECK_THICK);
   }
 
   query(x, z, hint = null) {

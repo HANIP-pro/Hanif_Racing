@@ -4,6 +4,7 @@ export class InputManager {
   constructor() {
     this.keys = new Set();
     this.touch = { throttle: 0, brake: 0, left: 0, right: 0, handbrake: false, boost: false };
+    this._touchSources = new Map(); // prop -> Set<string> so multiple buttons share one input cleanly
     this._prevPadPause = false;
     this._prevPadCam = false;
     this._prevPadReset = false;
@@ -24,6 +25,7 @@ export class InputManager {
 
   clear() {
     this.keys.clear();
+    this._touchSources.clear();
     this.touch.throttle = 0;
     this.touch.brake = 0;
     this.touch.left = 0;
@@ -61,12 +63,17 @@ export class InputManager {
 
   bindTouchButton(el, prop, isBool = false) {
     if (!el) return;
+    if (!this._touchSources.has(prop)) this._touchSources.set(prop, new Set());
+    const propSet = this._touchSources.get(prop);
     const activeIds = new Set();
+    const srcKey = el.id || `${prop}_${Math.random()}`;
     const update = () => {
       const on = activeIds.size > 0;
       el.classList.toggle('active', on);
-      if (isBool) this.touch[prop] = on;
-      else this.touch[prop] = on ? 1 : 0;
+      if (on) propSet.add(srcKey);
+      else propSet.delete(srcKey);
+      const anyOn = propSet.size > 0;
+      this.touch[prop] = isBool ? anyOn : (anyOn ? 1 : 0);
     };
     const down = (e) => {
       e.preventDefault();

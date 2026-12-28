@@ -157,6 +157,10 @@ class RacingGameApp {
       nosVal: document.getElementById('hud-nos-val'),
       nosBadge: document.getElementById('nos-badge'),
       nosSpeedLines: document.getElementById('nos-speed-lines'),
+      topNosWrap: document.getElementById('top-nos-wrap'),
+      topNosFillL: document.getElementById('top-nos-fill-l'),
+      topNosFillR: document.getElementById('top-nos-fill-r'),
+      topNosCore: document.getElementById('top-nos-core'),
       driftBadge: document.getElementById('drift-badge'),
       wrongWayBadge: document.getElementById('wrong-way-badge'),
       centerMsg: document.getElementById('center-msg'),
@@ -227,6 +231,7 @@ class RacingGameApp {
     this.input.bindTouchButton(document.getElementById('tc-brake'), 'brake');
     this.input.bindTouchButton(document.getElementById('tc-drift'), 'handbrake', true);
     this.input.bindTouchButton(document.getElementById('tc-nos'), 'boost', true);
+    this.input.bindTouchButton(document.getElementById('tc-nos-l'), 'boost', true);
   }
 
   _rebuildMapAndGrid() {
@@ -532,10 +537,19 @@ class RacingGameApp {
       this.dom.speedBar.style.background = p.nosActive ? '#06b6d4' : ratio < 0.55 ? '#22c55e' : ratio < 0.8 ? '#f59e0b' : '#ef4444';
     }
 
-    // NOS gauge + radial speed lines
+    // NOS gauge + Asphalt top split bar + radial speed lines
     const nosPct = Math.round(p.nos);
     if (this.dom.nosFill) this.dom.nosFill.style.width = `${nosPct}%`;
     if (this.dom.nosVal) this.dom.nosVal.textContent = `${nosPct}%`;
+    if (this.dom.topNosFillL) this.dom.topNosFillL.style.width = `${nosPct}%`;
+    if (this.dom.topNosFillR) this.dom.topNosFillR.style.width = `${nosPct}%`;
+    if (this.dom.topNosWrap) {
+      this.dom.topNosWrap.classList.toggle('boosting', p.nosActive && this.state === 'racing');
+      this.dom.topNosWrap.classList.toggle('full', nosPct >= 99 && !p.nosActive);
+    }
+    if (this.dom.topNosCore) {
+      this.dom.topNosCore.textContent = p.nosActive ? 'BOOST' : nosPct >= 99 ? 'MAX' : 'NOS';
+    }
     if (this.dom.nosBadge) this.dom.nosBadge.classList.toggle('show', p.nosActive && this.state === 'racing');
     if (this.dom.nosSpeedLines) {
       this.dom.nosSpeedLines.style.opacity = this.state === 'racing' && !this.paused ? String((p.nosVisual * 0.85).toFixed(2)) : '0';

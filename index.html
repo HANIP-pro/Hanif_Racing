@@ -52,6 +52,19 @@
           <div id="hud-time" class="timer-main">0:00.000</div>
           <div class="timer-sub">BEST <span id="hud-best">--:--.---</span></div>
         </div>
+        <!-- Asphalt-style Top Nitro Bar -->
+        <div id="top-nos-wrap" class="top-nos-wrap" aria-label="Bar Nitro Asphalt">
+          <div class="top-nos-bezel">
+            <div class="top-nos-half left">
+              <div id="top-nos-fill-l" class="top-nos-fill"></div>
+            </div>
+            <div class="top-nos-core" id="top-nos-core">NOS</div>
+            <div class="top-nos-half right">
+              <div id="top-nos-fill-r" class="top-nos-fill"></div>
+            </div>
+          </div>
+          <div class="top-nos-ticks" aria-hidden="true"></div>
+        </div>
       </div>
 
       <div class="hud-col hud-top-right">
@@ -128,17 +141,40 @@
       </svg>
     </button>
 
-    <!-- Touch Controls -->
-    <div id="touch-controls" class="touch-controls hidden" aria-label="Kontrol sentuh">
-      <div class="tc-group tc-left-group">
-        <button id="tc-left" type="button" class="tc-btn" aria-label="Belok kiri">◀</button>
-        <button id="tc-right" type="button" class="tc-btn" aria-label="Belok kanan">▶</button>
+    <!-- PlayStation / Asphalt-style Touch Gamepad -->
+    <div id="touch-controls" class="touch-controls hidden" aria-label="Kontrol sentuh gamepad">
+      <div class="pad-side pad-left">
+        <button id="tc-nos-l" type="button" class="pad-bumper pad-nos-bumper" aria-label="NOS Boost Kiri (L1)">
+          <span class="bumper-tag">L1</span>
+          <span class="bumper-txt">NOS</span>
+        </button>
+        <div class="dpad-shell" aria-label="D-Pad kemudi">
+          <div class="dpad-cross-v" aria-hidden="true"></div>
+          <div class="dpad-hub" aria-hidden="true"></div>
+          <button id="tc-left" type="button" class="dpad-btn dpad-left" aria-label="Belok kiri">◀</button>
+          <button id="tc-right" type="button" class="dpad-btn dpad-right" aria-label="Belok kanan">▶</button>
+        </div>
       </div>
-      <div class="tc-group tc-right-group">
-        <button id="tc-nos" type="button" class="tc-btn tc-nos" aria-label="NOS Boost">NOS</button>
-        <button id="tc-drift" type="button" class="tc-btn tc-drift" aria-label="Drift">DRIFT</button>
-        <button id="tc-brake" type="button" class="tc-btn tc-brake" aria-label="Rem">REM</button>
-        <button id="tc-gas" type="button" class="tc-btn tc-gas" aria-label="Gas">GAS</button>
+
+      <div class="pad-side pad-right">
+        <div class="diamond-shell" aria-label="Tombol aksi PlayStation">
+          <button id="tc-nos" type="button" class="ps-btn ps-top" aria-label="NOS Boost">
+            <span class="ps-glyph">△</span>
+            <span class="ps-lbl">NOS</span>
+          </button>
+          <button id="tc-brake" type="button" class="ps-btn ps-left" aria-label="Rem">
+            <span class="ps-glyph">□</span>
+            <span class="ps-lbl">REM</span>
+          </button>
+          <button id="tc-drift" type="button" class="ps-btn ps-right" aria-label="Drift">
+            <span class="ps-glyph">○</span>
+            <span class="ps-lbl">DRIFT</span>
+          </button>
+          <button id="tc-gas" type="button" class="ps-btn ps-bottom" aria-label="Gas">
+            <span class="ps-glyph">×</span>
+            <span class="ps-lbl">GAS</span>
+          </button>
+        </div>
       </div>
     </div>
 

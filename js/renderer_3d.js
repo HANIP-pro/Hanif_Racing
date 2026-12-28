@@ -520,7 +520,17 @@ export class RacingRenderer3D {
           pushQuad(deckPos, deckNor, deckUv, [ox0, bi, oz0], [ox0, yi + H, oz0], [ox1, yj + H, oz1], [ox1, bj, oz1], u0, 0, u1, 1);
         }
 
-        if (Math.max(ys[i], ys[j]) > 1.0) {
+      if (Math.max(ys[i], ys[j]) >= 14.0 && i % 2 === 0) {
+        // Guardrail vertical steel support posts on elevated decks
+        for (const side of [-1, 1]) {
+          const off = side * (outer - 0.12);
+          const [px0, pz0] = tr.edge(i, off);
+          const [px1, pz1] = tr.edge(i, side * (outer + 0.16));
+          pushQuad(capPos, capNor, capUv, [px0, yi + H, pz0], [px0, yi + H + 1.15, pz0], [px1, yi + H + 1.15, pz1], [px1, yi + H, pz1]);
+        }
+      }
+
+      if (Math.max(ys[i], ys[j]) > 1.0) {
           const [lx0, lz0] = tr.edge(i, -outer);
           const [rx0, rz0] = tr.edge(i, outer);
           const [lx1, lz1] = tr.edge(j, -outer);
@@ -1092,6 +1102,64 @@ export class RacingRenderer3D {
     tailBar.position.set(0, 0.72, 2.3);
     body.add(tailBar);
 
+    // Subtle headlight ground pool for Sunset & Dusk maps (Coastal GP / Canyon Touge)
+    if (this.mapDef.theme !== 'daylight') {
+      const beamMat = new THREE.MeshBasicMaterial({
+        map: this.textures.smoke,
+        color: 0xfff3cc,
+        transparent: true,
+        opacity: 0.28,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+      });
+      const beam = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 11.5), beamMat);
+      beam.rotation.x = -Math.PI / 2;
+      beam.position.set(0, 0.1, -7.8);
+      root.add(beam);
+    }
+
+    // Dynamic brake-light tarmac pool & cyan NOS underglow
+    const brakeGlowMat = new THREE.MeshBasicMaterial({
+      map: this.textures.smoke,
+      color: 0xff2a2a,
+      transparent: true,
+      opacity: 0.0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+    });
+    const brakeGlow = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.0), brakeGlowMat);
+    brakeGlow.rotation.x = -Math.PI / 2;
+    brakeGlow.position.set(0, 0.1, 3.2);
+    root.add(brakeGlow);
+
+    const nosGlowMat = new THREE.MeshBasicMaterial({
+      map: this.textures.smoke,
+      color: 0x00d9ff,
+      transparent: true,
+      opacity: 0.0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+    });
+    const nosGlow = new THREE.Mesh(new THREE.PlaneGeometry(4.0, 6.2), nosGlowMat);
+    nosGlow.rotation.x = -Math.PI / 2;
+    nosGlow.position.set(0, 0.09, 0.8);
+    root.add(nosGlow);
+
+    // Wide sculpted wheel-arch fender flares
+    for (const sx of [-1.06, 1.06]) {
+      for (const sz of [-1.44, 1.44]) {
+        const flare = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.24, 1.06), paintMat);
+        flare.position.set(sx, 0.8, sz);
+        body.add(flare);
+      }
+    }
+
     // Contact shadow blob
     const shadowPlane = new THREE.Mesh(
       new THREE.PlaneGeometry(3.3, 6.0),
@@ -1132,7 +1200,7 @@ export class RacingRenderer3D {
     }
 
     this.scene.add(root);
-    const rec = { root, body, spinners, frontMounts, tailMat, nosFlames };
+    const rec = { root, body, spinners, frontMounts, tailMat, nosFlames, brakeGlowMat, nosGlowMat };
     this.carMeshes.set(carPhys, rec);
     return rec;
   }
@@ -1198,6 +1266,8 @@ export class RacingRenderer3D {
       for (const fm of m.frontMounts) fm.rotation.y = steerRad;
 
       m.tailMat.color.setHex(car.isBraking ? 0xff2222 : 0x7a1212);
+      if (m.brakeGlowMat) m.brakeGlowMat.opacity = car.isBraking ? 0.55 : 0.0;
+      if (m.nosGlowMat) m.nosGlowMat.opacity = car.nosVisual * 0.48;
 
       // Flickering twin NOS flame cones!
       const showNos = car.nosVisual > 0.08;

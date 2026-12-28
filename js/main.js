@@ -133,9 +133,13 @@ class RacingGameApp {
       btnRestartFinish: document.getElementById('btn-restart-finish'),
       btnMenuFinish: document.getElementById('btn-menu-finish'),
       btnPauseHud: document.getElementById('btn-pause-hud'),
+      btnPauseCorner: document.getElementById('btn-pause-corner'),
       btnResetHud: document.getElementById('btn-reset-hud'),
+      btnResetPause: document.getElementById('btn-reset-pause'),
       btnCamHud: document.getElementById('btn-cam-hud'),
+      btnCamPause: document.getElementById('btn-cam-pause'),
       btnMuteHud: document.getElementById('btn-mute-hud'),
+      btnMutePause: document.getElementById('btn-mute-pause'),
       btnFullscreen: document.getElementById('btn-fullscreen'),
       qualityBtns: [...document.querySelectorAll('[data-quality]')],
       mapBtns: [...document.querySelectorAll('[data-map]')],
@@ -183,9 +187,13 @@ class RacingGameApp {
     this.dom.btnRestartFinish?.addEventListener('click', () => this.startRace());
     this.dom.btnMenuFinish?.addEventListener('click', () => this.goToMenu());
     this.dom.btnPauseHud?.addEventListener('click', () => this.togglePause());
+    this.dom.btnPauseCorner?.addEventListener('click', () => this.togglePause());
     this.dom.btnResetHud?.addEventListener('click', () => this.resetCar());
+    this.dom.btnResetPause?.addEventListener('click', () => { this.togglePause(false); this.resetCar(); });
     this.dom.btnCamHud?.addEventListener('click', () => this.cycleCamera());
+    this.dom.btnCamPause?.addEventListener('click', () => this.cycleCamera());
     this.dom.btnMuteHud?.addEventListener('click', () => this.toggleMute());
+    this.dom.btnMutePause?.addEventListener('click', () => this.toggleMute());
     this.dom.btnFullscreen?.addEventListener('click', () => {
       if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
       else document.exitFullscreen?.().catch(() => {});
@@ -330,15 +338,21 @@ class RacingGameApp {
     if (!this.r3d) return;
     const mode = this.r3d.cycleCameraMode();
     if (this.dom.btnCamHud) this.dom.btnCamHud.textContent = mode.label;
+    if (this.dom.btnCamPause) this.dom.btnCamPause.textContent = `KAMERA: ${mode.label}`;
     this._showMsg(`KAMERA: ${mode.label}`, '', 0.85);
   }
 
   toggleMute() {
     this.audio.unlock();
     const muted = this.audio.toggleMute();
+    const txt = muted ? 'AUDIO OFF' : 'AUDIO ON';
     if (this.dom.btnMuteHud) {
-      this.dom.btnMuteHud.textContent = muted ? 'AUDIO OFF' : 'AUDIO ON';
+      this.dom.btnMuteHud.textContent = txt;
       this.dom.btnMuteHud.classList.toggle('muted', muted);
+    }
+    if (this.dom.btnMutePause) {
+      this.dom.btnMutePause.textContent = txt;
+      this.dom.btnMutePause.classList.toggle('muted', muted);
     }
   }
 
@@ -360,6 +374,7 @@ class RacingGameApp {
     this.dom.pauseOverlay?.classList.toggle('hidden', !this.paused);
     this.dom.finishOverlay?.classList.toggle('hidden', this.state !== 'finished');
     this.dom.hud?.classList.toggle('hidden', this.state === 'title');
+    this.dom.btnPauseCorner?.classList.toggle('hidden', this.state === 'title' || this.state === 'finished');
     this.dom.touchLayer?.classList.toggle('hidden', this.state === 'title' || this.paused || this.state === 'finished');
     if (this.dom.nosSpeedLines) this.dom.nosSpeedLines.style.opacity = '0';
   }

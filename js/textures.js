@@ -293,3 +293,153 @@ export function createBannerTexture(leftText, rightText) {
   tex.anisotropy = 4;
   return tex;
 }
+
+// Snowy rally road: powdery white banks/crest + twin glossy compacted ice/slush tire ruts!
+export function createSnowRoadTextures() {
+  const size = 512;
+  const rng = mulberry32(56);
+
+  const c = document.createElement('canvas');
+  c.width = size; c.height = size;
+  const ctx = c.getContext('2d');
+
+  // Base bright winter packed snow
+  ctx.fillStyle = '#dde5ee';
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle blue ambient snow shadow drift across shoulders
+  const shL = ctx.createLinearGradient(0, 0, 96, 0);
+  shL.addColorStop(0, 'rgba(130, 152, 180, 0.36)');
+  shL.addColorStop(1, 'rgba(130, 152, 180, 0)');
+  ctx.fillStyle = shL; ctx.fillRect(0, 0, 96, size);
+  const shR = ctx.createLinearGradient(size, 0, size - 96, 0);
+  shR.addColorStop(0, 'rgba(130, 152, 180, 0.36)');
+  shR.addColorStop(1, 'rgba(130, 152, 180, 0)');
+  ctx.fillStyle = shR; ctx.fillRect(size - 96, 0, 96, size);
+
+  // Twin glossy compacted slush/ice tire ruts (just like the reference reel!)
+  const ruts = [0.27, 0.35, 0.65, 0.73];
+  for (const rx of ruts) {
+    const g = ctx.createLinearGradient(size * (rx - 0.08), 0, size * (rx + 0.08), 0);
+    g.addColorStop(0, 'rgba(85, 92, 102, 0)');
+    g.addColorStop(0.5, 'rgba(72, 78, 86, 0.62)');
+    g.addColorStop(1, 'rgba(85, 92, 102, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(size * (rx - 0.08), 0, size * 0.16, size);
+  }
+
+  // Fine longitudinal tire tracks + icy sheen streaks
+  for (let i = 0; i < 420; i++) {
+    const lane = ruts[Math.floor(rng() * ruts.length)];
+    const x = size * (lane + (rng() - 0.5) * 0.09);
+    const y = rng() * size;
+    const h = 30 + rng() * 140;
+    ctx.fillStyle = rng() > 0.45 ? 'rgba(62, 68, 76, 0.25)' : 'rgba(255, 250, 240, 0.32)';
+    ctx.fillRect(x, y, 2, h);
+  }
+
+  // Snow speckle & grit
+  for (let i = 0; i < 14000; i++) {
+    const x = rng() * size;
+    const y = rng() * size;
+    const bright = rng() > 0.3;
+    ctx.fillStyle = bright ? 'rgba(255,255,255,0.42)' : 'rgba(95, 102, 112, 0.22)';
+    ctx.fillRect(x, y, 2, 2);
+  }
+
+  // Roughness map: VERY glossy ice inside ruts (dark!), powdery matte snow outside (white!)
+  const rc = document.createElement('canvas');
+  rc.width = 256; rc.height = 256;
+  const rctx = rc.getContext('2d');
+  rctx.fillStyle = '#f2f2f2';
+  rctx.fillRect(0, 0, 256, 256);
+  for (const rx of ruts) {
+    const g = rctx.createLinearGradient(256 * (rx - 0.09), 0, 256 * (rx + 0.09), 0);
+    g.addColorStop(0, 'rgba(35,35,35,0)');
+    g.addColorStop(0.5, 'rgba(30,30,30,0.92)');
+    g.addColorStop(1, 'rgba(35,35,35,0)');
+    rctx.fillStyle = g;
+    rctx.fillRect(0, 0, 256, 256);
+  }
+
+  // Bump map for sculpted snow crests & tire treads
+  const bc = document.createElement('canvas');
+  bc.width = 256; bc.height = 256;
+  const bctx = bc.getContext('2d');
+  bctx.fillStyle = '#b8b8b8';
+  bctx.fillRect(0, 0, 256, 256);
+  for (const rx of ruts) {
+    const g = bctx.createLinearGradient(256 * (rx - 0.08), 0, 256 * (rx + 0.08), 0);
+    g.addColorStop(0, 'rgba(40,40,40,0)');
+    g.addColorStop(0.5, 'rgba(40,40,40,0.8)');
+    g.addColorStop(1, 'rgba(40,40,40,0)');
+    bctx.fillStyle = g;
+    bctx.fillRect(0, 0, 256, 256);
+  }
+  for (let i = 0; i < 6000; i++) {
+    const bv = 90 + Math.floor(rng() * 140);
+    bctx.fillStyle = `rgb(${bv},${bv},${bv})`;
+    bctx.fillRect(rng() * 256, rng() * 256, 2, 3);
+  }
+
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.ClampToEdgeWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.anisotropy = 8;
+
+  const roughnessMap = new THREE.CanvasTexture(rc);
+  roughnessMap.wrapS = THREE.ClampToEdgeWrapping;
+  roughnessMap.wrapT = THREE.RepeatWrapping;
+
+  const bumpMap = new THREE.CanvasTexture(bc);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+
+  return { map, roughnessMap, bumpMap };
+}
+
+// Rear license / rally plate texture (e.g. "56") with subtle frost/snow crust
+export function createRallyPlateTexture(numText = '56', snowy = false) {
+  const c = document.createElement('canvas');
+  c.width = 160; c.height = 64;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = snowy ? '#e6ebf0' : '#f8fafc';
+  ctx.fillRect(0, 0, 160, 64);
+  ctx.strokeStyle = '#1e293b';
+  ctx.lineWidth = 5;
+  ctx.strokeRect(3, 3, 154, 58);
+  ctx.fillStyle = '#111827';
+  ctx.font = '900 42px "Segoe UI", system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(String(numText), 80, 34);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// Snow/frost splatter texture for weathered Group B rear bumper!
+export function createSnowFrostTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 128;
+  const ctx = c.getContext('2d');
+  const rng = mulberry32(560);
+  // Transparent top, heavy crusty snow/slush along bottom edge
+  const g = ctx.createLinearGradient(0, 0, 0, 128);
+  g.addColorStop(0, 'rgba(236, 242, 248, 0.0)');
+  g.addColorStop(0.45, 'rgba(236, 242, 248, 0.35)');
+  g.addColorStop(1, 'rgba(236, 242, 248, 0.92)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 256, 128);
+  for (let i = 0; i < 650; i++) {
+    const x = rng() * 256;
+    const y = 20 + Math.pow(rng(), 0.7) * 108;
+    const r = 1 + rng() * 4.5;
+    ctx.fillStyle = rng() > 0.25 ? 'rgba(244,248,252,0.75)' : 'rgba(120,96,82,0.45)';
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}

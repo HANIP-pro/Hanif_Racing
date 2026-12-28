@@ -2,12 +2,11 @@
 
 ## Confirmed User Preferences
 - **Browser / visual QA tool:** Gunakan **Playwright** (`playwright-core` + Chrome lokal) untuk pengujian & screenshot.
-- **Target platform:** Local web (`python server.py 8000` / `PLAY.bat`, zero CDN, offline-ready).
+- **Target platform:** GitHub Pages (`https://hanip-pro.github.io/Hanif_Racing/`) + offline local (`server.py` / `PLAY.bat`).
+- **Visual inspiration:** Reel Instagram `holcdenis` — *Alpine Group B Snow Rally*.
 
-## Current Status (v2)
-- **3 Selectable Maps:** `Sky Circuit` (3 tier siang), `Coastal GP` (sunset + GLSL ocean shader + palm trees), `Canyon Touge` (dusk + red rock boulders).
-- **8 Racers on Grid:** Player (`KAMU`) + 7 AI NPCs (`VIPER`, `NAVI`, `APEX`, `BLITZ`, `KRONO`, `DRIFT`, `PULSE`).
-- **Difficulty Modes:** `EASY` / `MEDIUM` / `HARD` (AI speed, cornering, braking, rubber-banding, NOS usage).
-- **NOS Boost System:** `SHIFT` / `N` / touch `NOS` / gamepad `L1`, twin cyan flames, radial speed lines, FOV punch, micro-shake, turbo whistle audio, auto-recharge (+3× saat drift).
-- **PRISM Realism Stack:** fBM noise-displaced terrain & cliffs, procedural asphalt bump+roughness maps, automotive clearcoat `MeshPhysicalMaterial` + `PMREMGenerator` reflections, soft shadows, bokeh atmosphere motes, GLSL sky & water shaders.
-- **Verified:** Playwright across desktop (`1280×720`) + mobile (`375×812`) + all 3 maps + active NOS (`0` console errors, `0` failed requests) & `ui_audit.py --strict --json` passed.
+## Current Status (v4)
+- **4 Selectable Maps:** `Snow Rally` (default, Group B winter alpine), `Sky Circuit` (3-tier), `Coastal GP` (sunset + GLSL ocean), `Canyon Touge` (dusk + boulders).
+- **Group B Rally Cars (8 racers):** Player (`KAMU #56` burnt orange-red) + 7 AI (`VIPER`, `NAVI`, `APEX`, `BLITZ`, `KRONO`, `DRIFT`, `PULSE`) with snow-crusted rear bumper, license plate, mudflaps, roof scoop, whip antenna, twin cyan NOS flames, headlight pools, and brake glow.
+- **Mobile Controller:** PlayStation `L3` proportional analog thumbstick + `L1 NOS` bumper + PS Diamond (`△ NOS`, `□ REM`, `○ DRIFT`, `× GAS`) + top-right `PAUSE` (`❚❚`) + Asphalt split top Nitro bar.
+- **Verified:** Playwright desktop (`1280×720`) & mobile (`375×812`) with `0` console errors; `ui_audit.py --strict --json` passed.

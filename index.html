@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=overlays-content">
   <meta name="theme-color" content="#2474d6">
   <meta name="description" content="Sirkuit 3 Tingkat v2 — Game balap 3D Three.js dengan 3 map, 8 pembalap, mode Easy/Medium/Hard, dan NOS boost.">
-  <title>Sirkuit 3 Tingkat — Turbo Web Racing v2</title>
+  <title>Alpine Snow Rally — Turbo Racing 3D</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
   <link rel="stylesheet" href="./css/style.css">
   <script type="importmap">
@@ -205,7 +205,11 @@
         <div class="picker-block">
           <div class="picker-label">PILIH SIRKUIT</div>
           <div class="map-grid" role="group" aria-label="Pilih sirkuit">
-            <button type="button" class="map-btn active" data-map="sky">
+            <button type="button" class="map-btn active" data-map="snow">
+              <strong>Snow Rally</strong>
+              <span>Salju · Group B</span>
+            </button>
+            <button type="button" class="map-btn" data-map="sky">
               <strong>Sky Circuit</strong>
               <span>3 Tier · Siang</span>
             </button>
@@ -237,14 +241,14 @@
         </div>
 
         <div class="racer-strip" aria-label="8 Pembalap di Grid">
-          <span class="racer-chip"><i style="background:#facd28"></i>KAMU</span>
-          <span class="racer-chip"><i style="background:#ff3b22"></i>VIPER</span>
+          <span class="racer-chip"><i style="background:#d9532f"></i>KAMU #56</span>
+          <span class="racer-chip"><i style="background:#facd28"></i>VIPER</span>
           <span class="racer-chip"><i style="background:#14b2f0"></i>NAVI</span>
           <span class="racer-chip"><i style="background:#22c55e"></i>APEX</span>
           <span class="racer-chip"><i style="background:#9333ea"></i>BLITZ</span>
           <span class="racer-chip"><i style="background:#f1f5f9"></i>KRONO</span>
           <span class="racer-chip"><i style="background:#ec4899"></i>DRIFT</span>
-          <span class="racer-chip"><i style="background:#f59e0b"></i>PULSE</span>
+          <span class="racer-chip"><i style="background:#3b82f6"></i>PULSE</span>
         </div>
 
         <button id="btn-play" type="button" class="btn-primary">MULAI BALAPAN</button>

@@ -330,6 +330,7 @@ body {
   font-size: 12px;
   font-weight: 900;
   letter-spacing: 0.08em;
+  white-space: nowrap;
 }
 .alert-badge.show { opacity: 1; transform: scale(1); }
 .alert-badge.drift { background: #f59e0b; color: #111827; box-shadow: 0 6px 18px rgba(245, 158, 11, 0.45); }
@@ -421,7 +422,7 @@ kbd {
 .title-card,
 .modal-card {
   width: 100%;
-  max-width: 540px;
+  max-width: 590px;
   padding: 22px 24px;
   border-radius: 22px;
   background: rgba(255, 255, 255, 0.90);
@@ -439,7 +440,10 @@ kbd {
 
 .picker-block { margin-bottom: 12px; }
 .picker-label { font-size: 10px; font-weight: 900; letter-spacing: 0.1em; color: var(--ink-soft); margin-bottom: 6px; }
-.map-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+.map-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px; }
+@media (min-width: 520px) {
+  .map-grid { grid-template-columns: repeat(4, 1fr); }
+}
 .map-btn {
   appearance: none;
   border: 2px solid rgba(15, 23, 42, 0.12);

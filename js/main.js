@@ -61,7 +61,7 @@ class RacingGameApp {
     this.glCanvas = document.getElementById('game-canvas');
     this.fallbackCanvas = document.getElementById('fallback-canvas');
 
-    this.mapId = localStorage.getItem('wrg_map') || C.DEFAULT_MAP_ID;
+    this.mapId = localStorage.getItem('wrg_map_v4') || C.DEFAULT_MAP_ID;
     if (!C.MAPS[this.mapId]) this.mapId = C.DEFAULT_MAP_ID;
 
     this.difficulty = localStorage.getItem('wrg_diff') || C.DEFAULT_DIFFICULTY;
@@ -101,7 +101,7 @@ class RacingGameApp {
   }
 
   _buildRaceGrid() {
-    this.player = new CarPhysics(this.track, C.PLAYER_COLOR, C.PLAYER_LABEL, C.PLAYER_STRIPE, true);
+    this.player = new CarPhysics(this.track, C.PLAYER_COLOR, C.PLAYER_LABEL, C.PLAYER_STRIPE, true, C.PLAYER_NUM);
     this.entries = [
       new RaceEntry(this.track, this.player, C.PLAYER_LABEL, C.PLAYER_HEX, true, C.GRID_SLOTS[0]),
     ];
@@ -215,7 +215,7 @@ class RacingGameApp {
         const id = btn.dataset.map;
         if (id && id !== this.mapId && C.MAPS[id]) {
           this.mapId = id;
-          localStorage.setItem('wrg_map', id);
+          localStorage.setItem('wrg_map_v4', id);
           this._rebuildMapAndGrid();
         }
       });

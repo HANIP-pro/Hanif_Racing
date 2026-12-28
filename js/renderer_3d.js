@@ -5,6 +5,9 @@ import * as THREE from 'three';
 import * as C from './config.js';
 import {
   createAsphaltTextures,
+  createSnowRoadTextures,
+  createRallyPlateTexture,
+  createSnowFrostTexture,
   createGrassTexture,
   createConcreteTexture,
   createCheckeredTexture,
@@ -120,14 +123,16 @@ export class RacingRenderer3D {
     this.shakeAmp = 0;
     this.titleAngle = 0;
 
+    this.isSnowMap = this.mapDef.theme === 'snow';
     this.textures = {
-      asphalt: createAsphaltTextures(),
+      asphalt: this.isSnowMap ? createSnowRoadTextures() : createAsphaltTextures(),
       grass: createGrassTexture(),
       concrete: createConcreteTexture(),
       checkered: createCheckeredTexture(),
       contactShadow: createContactShadowTexture(),
       smoke: createSmokeTexture(),
       chevron: createChevronTexture(),
+      snowFrost: this.isSnowMap ? createSnowFrostTexture() : null,
       banner: createBannerTexture(this.mapDef.bannerLeft, this.mapDef.bannerRight),
     };
 
@@ -302,6 +307,15 @@ export class RacingRenderer3D {
         y = rim * (n * 175 - 10) - (1 - rim) * (insideDip > 0.2 ? 3.8 : 0.0);
         // Keep coastline flat under track zone
         if (r < 480) y = -3.4;
+      } else if (md.theme === 'snow') {
+        // Ridged-multifractal jagged snow-capped alpine mountains surrounding the snowy valley!
+        const blend = THREE.MathUtils.smoothstep(r, 470, 880);
+        const r1 = 1.0 - Math.abs(fbm(x * 0.0022 + 3.1, z * 0.0022 + 6.7) * 2.0 - 1.0);
+        const r2 = 1.0 - Math.abs(fbm(x * 0.0052 + 8.4, z * 0.0052 + 1.9) * 2.0 - 1.0);
+        const peak = Math.pow(r1, 1.5) * 320 + Math.pow(r2, 1.4) * 75;
+        y = blend * Math.max(0, peak);
+        // Subtle rolling snow drifts inside valley
+        if (r > 390 && r <= 470) y += (fbm(x * 0.015, z * 0.015) - 0.35) * 5.0 * THREE.MathUtils.smoothstep(r, 390, 470);
       } else {
         // Sky Circuit / Canyon Touge: flat playable floor under track, dramatic fBM mountain ring outside!
         const blend = THREE.MathUtils.smoothstep(r, 500, 920);
@@ -313,11 +327,18 @@ export class RacingRenderer3D {
 
       pos.setY(i, y);
 
-      // Biome vertex coloring (elevation + noise breakup)
-      const hNorm = THREE.MathUtils.clamp((y + 4) / 145, 0, 1);
-      if (hNorm < 0.24) tmp.copy(cBase).lerp(cHill, hNorm / 0.24);
-      else if (hNorm < 0.68) tmp.copy(cHill).lerp(cRock, (hNorm - 0.24) / 0.44);
-      else tmp.copy(cRock).lerp(cPeak, (hNorm - 0.68) / 0.32);
+      // Biome vertex coloring (elevation + ridged alpine rock/snow!)
+      if (md.theme === 'snow') {
+        const slopeNoise = valueNoise(x * 0.014, z * 0.014);
+        if (y < 18) tmp.copy(cBase).lerp(cHill, slopeNoise * 0.55);
+        else if (y < 95 && slopeNoise > 0.42) tmp.copy(cRock).lerp(cPeak, (y - 18) / 140);
+        else tmp.copy(cRock).lerp(cPeak, THREE.MathUtils.clamp((y - 25) / 140 + slopeNoise * 0.35, 0.25, 1));
+      } else {
+        const hNorm = THREE.MathUtils.clamp((y + 4) / 145, 0, 1);
+        if (hNorm < 0.24) tmp.copy(cBase).lerp(cHill, hNorm / 0.24);
+        else if (hNorm < 0.68) tmp.copy(cHill).lerp(cRock, (hNorm - 0.24) / 0.44);
+        else tmp.copy(cRock).lerp(cPeak, (hNorm - 0.68) / 0.32);
+      }
 
       // Subtle AO crevice shading
       const ao = 0.88 + 0.14 * valueNoise(x * 0.02, z * 0.02);
@@ -446,10 +467,10 @@ export class RacingRenderer3D {
       const mat = new THREE.MeshStandardMaterial({
         map: this.textures.asphalt.map,
         bumpMap: this.textures.asphalt.bumpMap,
-        bumpScale: 0.08,
+        bumpScale: this.isSnowMap ? 0.16 : 0.08,
         roughnessMap: this.textures.asphalt.roughnessMap,
-        roughness: 0.84,
-        metalness: 0.1,
+        roughness: this.isSnowMap ? 0.92 : 0.84,
+        metalness: this.isSnowMap ? 0.18 : 0.1,
         side: THREE.DoubleSide,
       });
       const roadMesh = new THREE.Mesh(makeBufferGeom(pos, nor, uv), mat);
@@ -477,8 +498,14 @@ export class RacingRenderer3D {
           pushQuad(p, n, u, [ax, yi, az], [bx, yi, bz], [cx, yj, cz], [dx, yj, dz]);
         }
       }
-      const redMesh = new THREE.Mesh(makeBufferGeom(rPos, rNor, rUv), new THREE.MeshStandardMaterial({ color: 0xd92b2b, roughness: 0.6, side: THREE.DoubleSide }));
-      const whiteMesh = new THREE.Mesh(makeBufferGeom(wPos, wNor, wUv), new THREE.MeshStandardMaterial({ color: 0xf4f6f9, roughness: 0.6, side: THREE.DoubleSide }));
+      const redMesh = new THREE.Mesh(
+        makeBufferGeom(rPos, rNor, rUv),
+        new THREE.MeshStandardMaterial({ color: this.isSnowMap ? 0xdde5ee : 0xd92b2b, roughness: this.isSnowMap ? 0.96 : 0.6, side: THREE.DoubleSide })
+      );
+      const whiteMesh = new THREE.Mesh(
+        makeBufferGeom(wPos, wNor, wUv),
+        new THREE.MeshStandardMaterial({ color: this.isSnowMap ? 0xf2f6fa : 0xf4f6f9, roughness: this.isSnowMap ? 0.96 : 0.6, side: THREE.DoubleSide })
+      );
       redMesh.receiveShadow = true; whiteMesh.receiveShadow = true;
       this.scene.add(redMesh, whiteMesh);
     }
@@ -539,10 +566,23 @@ export class RacingRenderer3D {
         }
       }
 
-      const wallsMesh = new THREE.Mesh(makeBufferGeom(wPos, wNor, wUv), new THREE.MeshStandardMaterial({ map: this.textures.concrete, roughness: 0.78, metalness: 0.06, side: THREE.DoubleSide }));
+      const wallsMesh = new THREE.Mesh(
+        makeBufferGeom(wPos, wNor, wUv),
+        this.isSnowMap
+          ? new THREE.MeshStandardMaterial({ color: 0xe6edf4, roughness: 0.96, metalness: 0.0, side: THREE.DoubleSide })
+          : new THREE.MeshStandardMaterial({ map: this.textures.concrete, roughness: 0.78, metalness: 0.06, side: THREE.DoubleSide })
+      );
       wallsMesh.receiveShadow = true; wallsMesh.castShadow = this.preset.shadows;
-      const capMesh = new THREE.Mesh(makeBufferGeom(capPos, capNor, capUv), new THREE.MeshStandardMaterial({ color: 0x8b95a5, roughness: 0.4, metalness: 0.52, side: THREE.DoubleSide }));
-      const deckMesh = new THREE.Mesh(makeBufferGeom(deckPos, deckNor, deckUv), new THREE.MeshStandardMaterial({ map: this.textures.concrete, color: 0xc2cad6, roughness: 0.82, side: THREE.DoubleSide }));
+      const capMesh = new THREE.Mesh(
+        makeBufferGeom(capPos, capNor, capUv),
+        new THREE.MeshStandardMaterial({ color: this.isSnowMap ? 0xf6f9fc : 0x8b95a5, roughness: this.isSnowMap ? 0.95 : 0.4, metalness: this.isSnowMap ? 0.0 : 0.52, side: THREE.DoubleSide })
+      );
+      const deckMesh = new THREE.Mesh(
+        makeBufferGeom(deckPos, deckNor, deckUv),
+        this.isSnowMap
+          ? new THREE.MeshStandardMaterial({ color: 0xd5dfe9, roughness: 0.95, side: THREE.DoubleSide })
+          : new THREE.MeshStandardMaterial({ map: this.textures.concrete, color: 0xc2cad6, roughness: 0.82, side: THREE.DoubleSide })
+      );
       deckMesh.castShadow = this.preset.shadows; deckMesh.receiveShadow = true;
       const underMesh = new THREE.Mesh(makeBufferGeom(underPos, underNor, underUv), new THREE.MeshStandardMaterial({ color: 0x5c6472, roughness: 0.92, side: THREE.DoubleSide }));
       const stripeMesh = new THREE.Mesh(makeBufferGeom(stripePos, stripeNor, stripeUv), new THREE.MeshStandardMaterial({ color: this.mapDef.accentWall, roughness: 0.45, side: THREE.DoubleSide }));
@@ -769,6 +809,48 @@ export class RacingRenderer3D {
         rocks.instanceMatrix.needsUpdate = true;
         if (rocks.instanceColor) rocks.instanceColor.needsUpdate = true;
         this.scene.add(rocks);
+      } else if (md.treeStyle === 'snow_pine') {
+        // Dense Frosted Alpine Conifer Forest (dark evergreens + white snow-dusted boughs!)
+        const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.45, 0.78, 6.2, 6), new THREE.MeshStandardMaterial({ color: 0x4b382a, roughness: 0.95 }), spots.length);
+        const l1 = new THREE.InstancedMesh(new THREE.ConeGeometry(4.2, 8.8, 7), new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true }), spots.length);
+        const l2 = new THREE.InstancedMesh(new THREE.ConeGeometry(3.2, 7.0, 7), new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true }), spots.length);
+        const l3 = new THREE.InstancedMesh(new THREE.ConeGeometry(2.1, 4.8, 7), new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true }), spots.length);
+        const snowCap = new THREE.InstancedMesh(new THREE.ConeGeometry(2.2, 2.2, 7), new THREE.MeshStandardMaterial({ color: 0xf1f6fa, roughness: 0.95, flatShading: true }), spots.length);
+        l1.castShadow = this.preset.shadows; l2.castShadow = this.preset.shadows;
+        spots.forEach((t, i) => {
+          const hScale = t.s * (1.0 + t.tint * 0.65);
+          dummy.position.set(t.x, 2.8 * hScale, t.z); dummy.rotation.set(0, t.rot, 0); dummy.scale.set(t.s, hScale, t.s); dummy.updateMatrix();
+          trunks.setMatrixAt(i, dummy.matrix);
+          dummy.position.set(t.x, 7.5 * hScale, t.z); dummy.updateMatrix(); l1.setMatrixAt(i, dummy.matrix);
+          dummy.position.set(t.x, 12.2 * hScale, t.z); dummy.updateMatrix(); l2.setMatrixAt(i, dummy.matrix);
+          dummy.position.set(t.x, 16.0 * hScale, t.z); dummy.updateMatrix(); l3.setMatrixAt(i, dummy.matrix);
+          dummy.position.set(t.x, 17.6 * hScale, t.z); dummy.updateMatrix(); snowCap.setMatrixAt(i, dummy.matrix);
+          cObj.setHSL(0.36, 0.24, 0.14 + t.tint * 0.08); l1.setColorAt(i, cObj);
+          cObj.setHSL(0.35, 0.22, 0.18 + t.tint * 0.08); l2.setColorAt(i, cObj);
+          cObj.setHSL(0.34, 0.18, 0.24 + t.tint * 0.10); l3.setColorAt(i, cObj);
+        });
+        [trunks, l1, l2, l3, snowCap].forEach((m) => {
+          m.instanceMatrix.needsUpdate = true;
+          if (m.instanceColor) m.instanceColor.needsUpdate = true;
+          this.scene.add(m);
+        });
+        // Add scattered snow-dusted boulders right beside the snowbanks!
+        const rockGeo = new THREE.DodecahedronGeometry(3.2, 1);
+        const rp = rockGeo.attributes.position;
+        for (let i = 0; i < rp.count; i++) {
+          const n = 0.8 + 0.4 * hash2(rp.getX(i), rp.getZ(i));
+          rp.setXYZ(i, rp.getX(i) * n, rp.getY(i) * n * 0.7, rp.getZ(i) * n);
+        }
+        rockGeo.computeVertexNormals();
+        const bCount = Math.min(48, Math.floor(spots.length * 0.25));
+        const boulders = new THREE.InstancedMesh(rockGeo, new THREE.MeshStandardMaterial({ color: 0x626b75, roughness: 0.94, flatShading: true }), bCount);
+        for (let i = 0; i < bCount; i++) {
+          const t = spots[i];
+          dummy.position.set(t.x * 0.96, 1.0 * t.s, t.z * 0.96); dummy.rotation.set(t.tint, t.rot, 0); dummy.scale.setScalar(t.s * 0.9); dummy.updateMatrix();
+          boulders.setMatrixAt(i, dummy.matrix);
+        }
+        boulders.instanceMatrix.needsUpdate = true;
+        this.scene.add(boulders);
       } else {
         // Lush multi-tier conifers
         const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.45, 0.75, 5.0, 6), new THREE.MeshStandardMaterial({ color: 0x6b492f, roughness: 0.95 }), spots.length);
@@ -899,9 +981,9 @@ export class RacingRenderer3D {
     const mat = new THREE.PointsMaterial({
       color: this.mapDef.theme === 'sunset' ? 0xffe4b5 : 0xffffff,
       map: this.textures.smoke,
-      size: 1.5,
+      size: this.isSnowMap ? 1.85 : 1.5,
       transparent: true,
-      opacity: 0.42,
+      opacity: this.isSnowMap ? 0.72 : 0.42,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
@@ -1102,6 +1184,38 @@ export class RacingRenderer3D {
     tailBar.position.set(0, 0.72, 2.3);
     body.add(tailBar);
 
+    // Group B Retro Rally details: license/rally plate, mudflaps, radio antenna, snow frost crust!
+    const plateTex = createRallyPlateTexture(carPhys.carNum || '56', this.isSnowMap);
+    const plate = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.66, 0.26),
+      new THREE.MeshBasicMaterial({ map: plateTex })
+    );
+    plate.position.set(0, 0.56, 2.295);
+    body.add(plate);
+
+    for (const sx of [-0.98, 0.98]) {
+      const flap = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.32, 0.04), darkMat);
+      flap.position.set(sx, 0.28, 1.88);
+      body.add(flap);
+    }
+
+    const scoop = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.12, 0.48), darkMat);
+    scoop.position.set(0, 1.5, -0.05);
+    body.add(scoop);
+    const whip = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.02, 0.9, 6), darkMat);
+    whip.position.set(0.45, 1.82, 0.78);
+    whip.rotation.x = -0.18;
+    body.add(whip);
+
+    if (this.isSnowMap && this.textures.snowFrost) {
+      const frost = new THREE.Mesh(
+        new THREE.PlaneGeometry(2.08, 0.52),
+        new THREE.MeshBasicMaterial({ map: this.textures.snowFrost, transparent: true, opacity: 0.92, depthWrite: false })
+      );
+      frost.position.set(0, 0.54, 2.305);
+      body.add(frost);
+    }
+
     // Subtle headlight ground pool for Sunset & Dusk maps (Coastal GP / Canyon Touge)
     if (this.mapDef.theme !== 'daylight') {
       const beamMat = new THREE.MeshBasicMaterial({
@@ -1279,14 +1393,15 @@ export class RacingRenderer3D {
         }
       }
 
-      if (car.driftIntensity > 0.25 && emitSkid) {
+      if ((car.driftIntensity > 0.25 || (this.isSnowMap && car.speed > 14)) && emitSkid) {
         const fx = Math.sin(hRad), fz = Math.cos(hRad);
         const rx = Math.cos(hRad), rz = -Math.sin(hRad);
         for (const side of [-0.95, 0.95]) {
           const wx = car.px - fx * 1.45 + rx * side;
           const wz = -(car.pz - fz * 1.45 + rz * side);
-          this._stampSkid(wx, car.py, wz, hRad);
-          if (Math.random() < car.driftIntensity) this._spawnSmoke(wx, car.py + 0.3, wz, car.vx, -car.vz);
+          if (car.driftIntensity > 0.25) this._stampSkid(wx, car.py, wz, hRad);
+          const puffProb = this.isSnowMap ? Math.min(0.95, 0.45 + car.driftIntensity * 0.5) : car.driftIntensity;
+          if (Math.random() < puffProb) this._spawnSmoke(wx, car.py + 0.34, wz, car.vx, -car.vz);
         }
       }
 
@@ -1423,6 +1538,16 @@ export class RacingRenderer3D {
 
     this._followSunShadow(car);
     if (this.motes) {
+      if (this.isSnowMap) {
+        const attr = this.motes.geometry.attributes.position;
+        for (let i = 0; i < attr.count; i++) {
+          let y = attr.getY(i) - dt * 11.5;
+          let x = attr.getX(i) + dt * 3.5;
+          if (y < 0.5) { y = 46; x = (Math.random() - 0.5) * 260; }
+          attr.setXY(i, x, y);
+        }
+        attr.needsUpdate = true;
+      }
       this.motes.position.set(car.px, car.py, -car.pz);
     }
   }

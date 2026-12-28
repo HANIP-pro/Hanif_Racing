@@ -3,12 +3,13 @@
 import * as C from './config.js';
 
 export class CarPhysics {
-  constructor(track, color, label, stripeColor = 0xffffff, isPlayer = false) {
+  constructor(track, color, label, stripeColor = 0xffffff, isPlayer = false, carNum = '56') {
     this.track = track;
     this.color = color;
     this.stripeColor = stripeColor;
     this.label = label;
     this.isPlayer = isPlayer;
+    this.carNum = carNum;
 
     this.px = 0;
     this.py = 0;
@@ -297,8 +298,8 @@ export class CarPhysics {
 }
 
 export class AICarPhysics extends CarPhysics {
-  constructor(track, color, label, stripeColor, diffKey = C.DEFAULT_DIFFICULTY) {
-    super(track, color, label, stripeColor, false);
+  constructor(track, color, label, stripeColor, diffKey = C.DEFAULT_DIFFICULTY, carNum = '00') {
+    super(track, color, label, stripeColor, false, carNum);
     this.diffKey = diffKey;
     this.diff = C.DIFFICULTIES[diffKey] || C.DIFFICULTIES[C.DEFAULT_DIFFICULTY];
     this.rivals = [];
@@ -409,7 +410,7 @@ export class AICarPhysics extends CarPhysics {
 
 export class AggressiveRacer extends AICarPhysics {
   constructor(track, spec, diffKey) {
-    super(track, spec.color, spec.label, spec.stripe, diffKey);
+    super(track, spec.color, spec.label, spec.stripe, diffKey, spec.num || '07');
     this.P = spec;
     this.line = this._buildRacingLine();
     this.profile = this.makeSpeedProfile(
@@ -494,7 +495,7 @@ export class AggressiveRacer extends AICarPhysics {
 
 export class TacticalRacer extends AICarPhysics {
   constructor(track, spec, diffKey) {
-    super(track, spec.color, spec.label, spec.stripe, diffKey);
+    super(track, spec.color, spec.label, spec.stripe, diffKey, spec.num || '12');
     this.P = spec;
     const bias = spec.lane_bias || 0;
     this.line = new Array(track.N).fill(bias);
